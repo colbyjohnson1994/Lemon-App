@@ -10,7 +10,7 @@ captures/
 .externalNativeBuild/
 .cxx/
 
-# Signing material — never commit
+# Signing material ??? never commit
 keystore.properties
 *.jks
 *.keystore
@@ -20,4 +20,6 @@ keystore.properties
 Thumbs.db
 
 # Scratch files used while developing against the live site
-page.htmlkeystore-base64.txt
+page.html
+keystore-base64.txt
+
