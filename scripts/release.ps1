@@ -21,6 +21,17 @@ Write-Host "==> Building signed release APK + AAB"
 & .\gradlew.bat assembleRelease bundleRelease --no-daemon
 if ($LASTEXITCODE -ne 0) { throw "Gradle build failed" }
 
+# Safety net: if keystore.properties exists, the release artifacts MUST be
+# signed with the release key. A debug-signed "release" would break in-app
+# updates for everyone already running a release-signed build.
+if (Test-Path (Join-Path $repoRoot "keystore.properties")) {
+    $keytool = Join-Path $env:JAVA_HOME "bin\keytool.exe"
+    if (-not (Test-Path $keytool)) { throw "JAVA_HOME must point at a JDK for the signature check" }
+    $cert = & $keytool -printcert -jarfile (Resolve-Path app\build\outputs\apk\release\*.apk | Select-Object -First 1)
+    if ($cert -match "CN=Android Debug") { throw "Release APK is signed with the DEBUG key - refusing to publish" }
+    Write-Host "==> Signature verified (release key)"
+}
+
 $apk = Get-ChildItem app\build\outputs\apk\release\*.apk | Select-Object -First 1
 $aab = Get-ChildItem app\build\outputs\bundle\release\*.aab | Select-Object -First 1
 if (-not $apk -or -not $aab) { throw "Expected APK/AAB outputs not found" }

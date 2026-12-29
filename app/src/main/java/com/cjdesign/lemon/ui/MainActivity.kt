@@ -12,12 +12,19 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.cjdesign.lemon.App
 import com.cjdesign.lemon.ui.theme.LemonTheme
+import com.cjdesign.lemon.ui.updates.UpdateDialog
+import com.cjdesign.lemon.vm.UpdateManager
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,6 +43,15 @@ private fun AppShell() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+
+    // Offer a GitHub Releases update once per launch (auto-check runs in
+    // LemonApp.onCreate). "Later" dismisses until the next launch.
+    val updateState by App.updateManager.state.collectAsState()
+    var updateDismissed by remember { mutableStateOf(false) }
+    if (updateState is UpdateManager.State.Available && !updateDismissed) {
+        val info = (updateState as UpdateManager.State.Available).info
+        UpdateDialog(manager = App.updateManager, info = info, onDismiss = { updateDismissed = true })
+    }
 
     // The bottom bar shows on the top-level tabs and on browse detail pages,
     // but not inside the WebView manual viewer (full-screen content).

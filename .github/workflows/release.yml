@@ -25,30 +25,45 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Decode release keystore
-        if: env.ANDROID_SIGNING_KEYSTORE_BASE64 != ''
+      - name: Configure release signing
         env:
-          ANDROID_SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
-        run: |
-          mkdir -p signing
-          echo "$ANDROID_SIGNING_KEYSTORE_BASE64" | base64 --decode > signing/release.jks
-          cat >> "$GITHUB_ENV" <<'EOF'
-          ANDROID_SIGNING_KEYSTORE_PATH=signing/release.jks
-          EOF
-
-      - name: Write keystore.properties (CI signing)
-        if: env.ANDROID_SIGNING_KEYSTORE_BASE64 != ''
-        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
         run: |
-          cat > keystore.properties <<EOF
-          storeFile=${{ env.ANDROID_SIGNING_KEYSTORE_PATH }}
+          # The check must happen inside the shell: the `env` context is not
+          # available in step-level `if:` conditions, so gating steps with
+          # `if: env.SECRET != ''` silently skips signing (and the build then
+          # falls back to the debug keystore).
+          if [ -n "$KEYSTORE_B64" ]; then
+            mkdir -p signing
+            echo "$KEYSTORE_B64" | base64 --decode > signing/release.jks
+            cat > keystore.properties <<EOF
+          storeFile=signing/release.jks
           storePassword=$STORE_PASSWORD
           keyAlias=$KEY_ALIAS
           keyPassword=$KEY_PASSWORD
           EOF
+            echo "Release keystore configured."
+          else
+            echo "ANDROID_SIGNING_KEYSTORE_BASE64 is empty - builds will use the debug keystore."
+          fi
+
+      - name: Build signed release APK + AAB
+        run: |
+          ./gradlew assembleRelease bundleRelease --no-daemon
+
+      - name: Verify APK signature
+        if: hashFiles('keystore.properties') != ''
+        run: |
+          keytool -printcert -jarfile app/build/outputs/apk/release/app-release.apk > cert.txt
+          cat cert.txt
+          if grep -q "CN=Android Debug" cert.txt; then
+            echo "::error::Release APK is signed with the DEBUG key - refusing to publish."
+            exit 1
+          fi
+          echo "APK is signed with the release key."
 
       - name: Build signed release APK + AAB
         run: |

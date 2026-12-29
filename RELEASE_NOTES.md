@@ -1,11 +1,16 @@
-﻿## LEMON Manuals v1.0.5
+﻿## LEMON Manuals v1.1.0
 
 ### Changes
 
+- feat: dropdown vehicle selection and configurable LEMON instance (1c54bc1)
+- docs: update README with release script, site parsing notes, test results (fdbb504)
+- chore: make gradlew executable for Linux CI (6848c5a)
+- chore: ignore keystore base64 and scratch page; untrack accidentally committed files (a9b1c6f)
+- chore: keep gradlew LF so Linux CI can execute it (8da051c)
 - fix: parse virtual split-tree folders correctly, scrollable breadcrumbs, manual context, deep links (9623e21)
 - feat: add LEMON Manuals app with garage and bookmarks (6445e85)
 - Initial commit (f36276d)
 
 ### Assets
-- LEMON-Manuals-v1.0.5.apk - installable release APK (signed)
-- LEMON-Manuals-v1.0.5.aab - Android App Bundle for Play Store uploads
+- LEMON-Manuals-v1.1.0.apk - installable release APK (signed)
+- LEMON-Manuals-v1.1.0.aab - Android App Bundle for Play Store uploads

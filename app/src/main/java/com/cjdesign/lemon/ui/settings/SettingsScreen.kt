@@ -29,8 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.cjdesign.lemon.App
+import com.cjdesign.lemon.BuildConfig
 import com.cjdesign.lemon.util.PathUtils
 import com.cjdesign.lemon.vm.SettingsViewModel
+import com.cjdesign.lemon.vm.UpdateManager
 
 @Composable
 fun SettingsRoute() {
@@ -113,6 +116,87 @@ fun SettingsRoute() {
                         Text(c.message, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
+            }
+
+            Spacer(Modifier.height(24.dp))
+            AppUpdatesSection()
+        }
+    }
+}
+
+/**
+ * App version + manual "check for updates" against GitHub Releases. The
+ * automatic per-launch check runs in the background; this section shows its
+ * result and offers download + install when a newer version exists.
+ */
+@Composable
+private fun AppUpdatesSection() {
+    val updateState by App.updateManager.state.collectAsState()
+    val progress by App.updateManager.downloadProgress.collectAsState()
+
+    Text("App updates", style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(4.dp))
+    Text(
+        "Version ${BuildConfig.VERSION_NAME} — checked automatically against " +
+            "GitHub Releases on each launch.",
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            onClick = { App.updateManager.checkNow() },
+            enabled = updateState !is UpdateManager.State.Checking,
+        ) { Text("Check for updates") }
+    }
+    Spacer(Modifier.height(8.dp))
+    when (val s = updateState) {
+        is UpdateManager.State.Idle -> {
+            Text("No update info yet — tap Check for updates.", style = MaterialTheme.typography.bodySmall)
+        }
+        is UpdateManager.State.Checking -> {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                CircularProgressIndicator()
+                Spacer(Modifier.height(12.dp))
+                Text("Checking GitHub Releases…")
+            }
+        }
+        is UpdateManager.State.UpToDate -> {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(8.dp))
+                Text("You're up to date (latest release: ${s.remoteVersion}).", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        is UpdateManager.State.Available -> {
+            Column {
+                Text(
+                    "Version ${s.info.version} is available!",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { App.updateManager.downloadAndInstall(s.info) },
+                    enabled = progress == null,
+                ) {
+                    Text(
+                        if (progress != null) "Downloading… ${(progress!! * 100).toInt()}%"
+                        else "Download & install"
+                    )
+                }
+                if (progress != null) {
+                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { progress!! },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+        is UpdateManager.State.Failed -> {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Icon(Icons.Filled.Error, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                Spacer(Modifier.height(8.dp))
+                Text(s.message, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

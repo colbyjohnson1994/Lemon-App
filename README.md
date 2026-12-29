@@ -26,20 +26,25 @@ car service manuals at [lemon.cjdesign.page](https://lemon.cjdesign.page/)
 - **Settings** — point the app at any LEMON instance: the default public
   site or your own LEMON/CHARM website (URL stored in DataStore, with a
   connection test). All browsing, search, garage and caching follow the
-  configured instance.
+  configured instance. Also shows the app version and an **App updates**
+  section: newer versions published on GitHub Releases are detected
+  automatically at launch (and on demand), downloaded with progress, and
+  handed to the system installer — you confirm, it installs.
 - **Theming** — Material 3 with dynamic colors on Android 12+, plus manual
   System/Light/Dark selection persisted with DataStore.
 
 ## Architecture
 
 - **UI**: Jetpack Compose + Material 3, Navigation Compose (bottom nav tabs:
-  Browse / Garage / Bookmarks / Search), ViewModels with `StateFlow` state.
+  Browse / Garage / Bookmarks / Search / Settings), ViewModels with `StateFlow` state.
 - **Data**: Room (`vehicles`, `bookmarks` tables) + DataStore Preferences
-  (theme mode).
+  (theme mode, configured instance URL).
 - **Network**: a small `HttpURLConnection`-based client with an on-disk page
   cache; Jsoup parses the site's directory pages into native lists. The
   WebView viewer serves cached subresources via `shouldInterceptRequest`.
-- **Permissions**: only `INTERNET`.
+- **Permissions**: `INTERNET` (fetch manual pages) and
+  `REQUEST_INSTALL_PACKAGES` (offer GitHub Releases updates; the user still
+  confirms every install in the system installer).
 
 ## Toolchain
 
@@ -94,7 +99,11 @@ git push origin main --tags
 ```
 
 The workflow builds a signed APK + AAB, generates release notes from the
-commit log, creates the GitHub Release and uploads both assets.
+commit log, creates the GitHub Release and uploads both assets. Both the
+workflow and `scripts/release.ps1` verify the APK certificate after building
+and refuse to publish a debug-signed artifact — Android refuses in-place
+updates between differently signed APKs, so a mixed-signature release would
+break the app's auto-update for existing installs.
 
 To publish manually with the `gh` CLI instead:
 
