@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.zip.GZIPInputStream
@@ -23,38 +24,65 @@ class LemonClient(
 
     private val userAgent = "LemonManualsApp/1.0 (Android)"
 
-    /** Fetch a URL over the network, caching the result. Throws on failure. */
-    suspend fun fetch(url: String): String = withContext(Dispatchers.IO) {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 30_000
-            connection.setRequestProperty("User-Agent", userAgent)
-            connection.setRequestProperty("Accept-Encoding", "gzip")
-            connection.connect()
-
-            when (connection.responseCode) {
-                in 200..299 -> {
-                    val stream = if (connection.contentEncoding?.equals("gzip") == true) {
-                        GZIPInputStream(connection.inputStream)
-                    } else {
-                        connection.inputStream
+    /** Fetch a URL over the network, following redirects. Returns the HTML
+     *  and the URL actually served: the site aliases some pages through 308
+     *  redirects (e.g. "hyperlink/..." cross-references), and directory
+     *  pages must parse their child links against the served URL, not the
+     *  alias. Cached under the requested URL. */
+    suspend fun fetchWithUrl(url: String): Pair<String, String> = withContext(Dispatchers.IO) {
+        var current = url
+        var redirects = 0
+        var result: Pair<String, String>? = null
+        while (result == null && redirects <= 8) {
+            val connection = URL(current).openConnection() as HttpURLConnection
+            try {
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 30_000
+                connection.setRequestProperty("User-Agent", userAgent)
+                connection.setRequestProperty("Accept-Encoding", "gzip")
+                connection.connect()
+                when (val code = connection.responseCode) {
+                    in 200..299 -> {
+                        val stream = if (connection.contentEncoding?.equals("gzip") == true) {
+                            GZIPInputStream(connection.inputStream)
+                        } else {
+                            connection.inputStream
+                        }
+                        val reader = BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8))
+                        val text = reader.use { it.readText() }
+                        cache.putHtml(url, text)
+                        result = text to current
                     }
-                    val reader = BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8))
-                    val text = reader.use { it.readText() }
-                    cache.putHtml(url, text)
-                    text
+                    in 301..399 -> {
+                        val location = connection.getHeaderField("Location")
+                            ?: error("HTTP $code without Location for $current")
+                        current = URI(current).resolve(location).toString()
+                        redirects++
+                    }
+                    else -> error("HTTP $code for $current")
                 }
-                else -> error("HTTP ${connection.responseCode} for $url")
+            } finally {
+                connection.disconnect()
             }
-        } finally {
-            connection.disconnect()
         }
+        result ?: error("Too many redirects for $url")
     }
+
+    /** Fetch a URL over the network, caching the result. Throws on failure. */
+    suspend fun fetch(url: String): String = fetchWithUrl(url).first
 
     /** Fetch a URL, preferring the network but falling back to the offline cache. */
     suspend fun fetchCached(url: String): String =
         runCatching { fetch(url) }.getOrElse { cache.getHtml(url) ?: throw it }
+
+    /** Like [fetchCached] but also reports the URL actually served after
+     *  redirects, so directory pages parse child links against the right
+     *  base. The second element is null when the answer came from the cache. */
+    suspend fun fetchCachedPair(url: String): Pair<String, String?> =
+        runCatching { fetchWithUrl(url) }.getOrElse {
+            val cached = cache.getHtml(url) ?: throw it
+            cached to null
+        }
 
     /** Fetch binary content (icons, css) with cache fallback. */
     suspend fun fetchBytes(url: String): ByteArray? = withContext(Dispatchers.IO) {
@@ -84,8 +112,8 @@ class LemonClient(
     /** Convenience: fetch + parse a directory page into a native-friendly tree. */
     suspend fun fetchDirectory(sitePath: String, parser: SiteParser): ParsedDirectory {
         val url = PathUtils.toUrl(baseUrlProvider(), sitePath)
-        val html = fetchCached(url)
-        return parser.parseDirectory(html, url)
+        val (html, served) = fetchCachedPair(url)
+        return parser.parseDirectory(html, served ?: url)
     }
 
     /** Fetch raw HTML of any page (content pages included). */

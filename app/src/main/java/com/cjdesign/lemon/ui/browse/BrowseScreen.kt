@@ -242,10 +242,12 @@ private fun SelectorRow(
     var modelsLoading by remember { mutableStateOf(false) }
     var modelsError by remember { mutableStateOf<String?>(null) }
 
+    // Nav paths stay in the site's encoded form; decode per segment only for
+    // display and comparison against the parser's real-space labels.
     val segments = decodedPath.split('/').filter { it.isNotEmpty() }
-    val makeLabel = segments.getOrNull(0)
-    val yearLabel = segments.getOrNull(1)
-    val seg2 = segments.getOrNull(2)
+    val makeLabel = segments.getOrNull(0)?.let { PathUtils.segmentLabel(it) }
+    val yearLabel = segments.getOrNull(1)?.let { PathUtils.segmentLabel(it) }
+    val seg2 = segments.getOrNull(2)?.let { PathUtils.segmentLabel(it) }
 
     val scope = rememberCoroutineScope()
 

@@ -86,7 +86,7 @@ fun ManualRoute(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(decodedPath.substringAfterLast('/').ifBlank { "Manual" }) },
+                title = { Text(PathUtils.segmentLabel(decodedPath.substringAfterLast('/')).ifBlank { "Manual" }) },
                 actions = {
                     IconButton(
                         onClick = {
@@ -186,7 +186,7 @@ fun ManualRoute(
     if (showBookmarkDialog) {
         BookmarkDialog(
             path = decodedPath,
-            defaultTitle = decodedPath.substringAfterLast('/').ifBlank { "Manual page" },
+            defaultTitle = PathUtils.segmentLabel(decodedPath.substringAfterLast('/')).ifBlank { "Manual page" },
             vehicleId = sessionVm.vehicleId.value,
             onDismiss = { showBookmarkDialog = false },
             onSave = { title, note ->

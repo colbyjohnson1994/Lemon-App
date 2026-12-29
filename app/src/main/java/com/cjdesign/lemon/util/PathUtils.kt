@@ -14,11 +14,20 @@ object PathUtils {
     /** Default LEMON instance; users can point the app at another one in Settings. */
     const val DEFAULT_BASE_URL = "https://lemon.cjdesign.page"
 
-    /** "Honda/2005" -> "Honda%2F2005" (single nav-argument safe token). */
+    /** "Honda/2005" -> "Honda%2F2005" (single nav-argument safe token).
+     *  Spaces become %20 rather than '+' so the token survives any decoder. */
     fun encodeForNav(path: String): String =
-        URLEncoder.encode(path.trim().trim('/'), StandardCharsets.UTF_8.name())
+        URLEncoder.encode(path.trim().trim('/'), StandardCharsets.UTF_8.name()).replace("+", "%20")
 
-    fun decodeFromNav(token: String): String = URLDecoder.decode(token, StandardCharsets.UTF_8.name())
+    /**
+     * Navigation Compose already percent-decodes route arguments (and deep-link
+     * captures) exactly once, and site paths are stored in the site's own
+     * percent-encoded form ("%20", "%2F" are literal text). Decoding again
+     * here would turn a "%2F" — a slash *inside* a folder name, e.g.
+     * "Antilock Brakes / Traction Control Systems" — into a path separator,
+     * which then breaks the rebuilt URL. So this is intentionally the identity.
+     */
+    fun decodeFromNav(token: String): String = token
 
     /** Builds an absolute URL for a site path against the configured instance. */
     fun toUrl(baseUrl: String, path: String): String {
@@ -44,9 +53,19 @@ object PathUtils {
         }
     }
 
-    /** Percent-encode a single path segment (space -> %20, comma -> %2C, ...). */
+    /**
+     * Percent-encode a single path segment (space -> %20, comma -> %2C, ...).
+     * Idempotent: a segment that already carries the site's escapes (e.g.
+     * "%2F" for a slash inside a folder name) survives unchanged, while a raw
+     * segment with real spaces/commas is encoded exactly once.
+     */
     fun encodeSegment(segment: String): String {
-        val encoded = URLEncoder.encode(segment, StandardCharsets.UTF_8.name()).replace("+", "%20")
+        val decoded = if (segment.contains('%')) {
+            URLDecoder.decode(segment, StandardCharsets.UTF_8.name())
+        } else {
+            segment
+        }
+        val encoded = URLEncoder.encode(decoded, StandardCharsets.UTF_8.name()).replace("+", "%20")
         return encoded.replace("%7E", "~").replace("%2A", "*")
     }
 

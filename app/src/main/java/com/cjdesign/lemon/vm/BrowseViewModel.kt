@@ -53,10 +53,10 @@ class BrowseViewModel(private val sitePath: String) : ViewModel() {
         viewModelScope.launch {
             _state.value = UiState.Loading
             val url = PathUtils.toUrl(App.settings.baseUrl.value, sitePath)
-            val result = runCatching { App.client.fetchCached(url) }
+            val result = runCatching { App.client.fetchCachedPair(url) }
             result.fold(
-                onSuccess = { html ->
-                    val parsed = runCatching { App.siteParser.parseDirectory(html, url) }.getOrNull()
+                onSuccess = { (html, served) ->
+                    val parsed = runCatching { App.siteParser.parseDirectory(html, served ?: url) }.getOrNull()
                     if (parsed != null && parsed.isDirectory) {
                         _state.value = UiState.Success(parsed, usedCache = false)
                     } else {
