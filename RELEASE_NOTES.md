@@ -1,7 +1,8 @@
-﻿## LEMON Manuals v1.3.0
+﻿## LEMON Manuals v1.4.0
 
 ### Changes
 
+- feat: dropdown-driven Browse with collapsible manual tree (5825aea)
 - fix: keep model context when picking year-page vehicles (bfa785d)
 - feat: GitHub Releases auto-update, fix CI signing (3c38afa)
 - feat: dropdown vehicle selection and configurable LEMON instance (1c54bc1)
@@ -14,5 +15,5 @@
 - Initial commit (f36276d)
 
 ### Assets
-- LEMON-Manuals-v1.3.0.apk - installable release APK (signed)
-- LEMON-Manuals-v1.3.0.aab - Android App Bundle for Play Store uploads
+- LEMON-Manuals-v1.4.0.apk - installable release APK (signed)
+- LEMON-Manuals-v1.4.0.aab - Android App Bundle for Play Store uploads

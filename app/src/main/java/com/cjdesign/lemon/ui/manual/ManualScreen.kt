@@ -134,17 +134,23 @@ fun ManualRoute(
                                 }
                                 val cachedBin = App.pageCache.getResourceSync(resourceUrl)
                                 if (cachedBin != null) {
+                                    // Cached bytes have no recorded MIME; sniff it.
+                                    val mime = com.cjdesign.lemon.net.ResourceMime.sniff(cachedBin, resourceUrl)
+                                    android.util.Log.d("LemonUI", "WebView serve cached $resourceUrl as $mime")
                                     return WebResourceResponse(
-                                        mimeFor(resourceUrl), null,
+                                        mime, null,
                                         ByteArrayInputStream(cachedBin),
                                     )
                                 }
                                 // 2) Miss -> fetch once, cache it, and serve.
                                 val fetched = runCatching { fetchSync(resourceUrl) }.getOrNull() ?: return null
-                                App.pageCache.putResourceSync(resourceUrl, fetched)
+                                App.pageCache.putResourceSync(resourceUrl, fetched.first)
+                                // Prefer the server's Content-Type; sniff as fallback.
+                                val mime = fetched.second ?: com.cjdesign.lemon.net.ResourceMime.sniff(fetched.first, resourceUrl)
+                                android.util.Log.d("LemonUI", "WebView serve fetched $resourceUrl as $mime")
                                 return WebResourceResponse(
-                                    mimeFor(resourceUrl), null,
-                                    ByteArrayInputStream(fetched),
+                                    mime, null,
+                                    ByteArrayInputStream(fetched.first),
                                 )
                             }
                         }
@@ -195,19 +201,7 @@ fun ManualRoute(
     }
 }
 
-private fun mimeFor(url: String): String = when {
-    url.endsWith(".css") -> "text/css"
-    url.endsWith(".js") -> "text/javascript"
-    url.endsWith(".svg") -> "image/svg+xml"
-    url.endsWith(".png") -> "image/png"
-    url.endsWith(".jpg") || url.endsWith(".jpeg") -> "image/jpeg"
-    url.endsWith(".gif") -> "image/gif"
-    url.endsWith(".webp") -> "image/webp"
-    url.endsWith(".html") || url.endsWith("/") -> "text/html"
-    else -> "application/octet-stream"
-}
-
-private fun fetchSync(url: String): ByteArray {
+private fun fetchSync(url: String): Pair<ByteArray, String?> {
     val connection = URL(url).openConnection() as HttpURLConnection
     connection.connectTimeout = 8_000
     connection.readTimeout = 15_000
@@ -215,7 +209,9 @@ private fun fetchSync(url: String): ByteArray {
     try {
         connection.connect()
         if (connection.responseCode in 200..299) {
-            return connection.inputStream.use { it.readBytes() }
+            val contentType = connection.contentType
+            val bytes = connection.inputStream.use { it.readBytes() }
+            return bytes to contentType
         }
         error("HTTP ${connection.responseCode}")
     } finally {

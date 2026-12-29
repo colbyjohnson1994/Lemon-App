@@ -53,11 +53,13 @@ private fun AppShell() {
         UpdateDialog(manager = App.updateManager, info = info, onDismiss = { updateDismissed = true })
     }
 
-    // The bottom bar shows on the top-level tabs and on browse detail pages,
-    // but not inside the WebView manual viewer (full-screen content).
+    // The bottom bar stays available everywhere — including inside the
+    // WebView manual viewer — so any tab (Garage, Bookmarks, …) is one tap
+    // away without backing out of the browse stack first.
     val showBottomBar = currentRoute in setOf(
         Routes.BROWSE, Routes.GARAGE, Routes.BOOKMARKS, Routes.SEARCH,
-    ) || currentRoute?.startsWith("browse/") == true
+    ) || currentRoute?.startsWith("browse/") == true ||
+        currentRoute?.startsWith("manual/") == true
 
     Scaffold(
         bottomBar = {

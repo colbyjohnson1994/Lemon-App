@@ -170,8 +170,9 @@ private fun headingFor(state: BrowseViewModel.UiState): String =
 /**
  * The browse view for one directory page: breadcrumbs, the make/year/model/
  * engine selector dropdowns (same component and data as the Garage editor),
- * and the page's tree rendered collapsed — sections expand on demand instead
- * of dumping every nested link at once.
+ * and — only inside a manual — that manual's section tree, collapsed by
+ * default. At make/year level the dropdowns fully replace the list, so the
+ * page shows just the selectors instead of repeating every entry below them.
  */
 @Composable
 private fun BrowseContent(
@@ -182,6 +183,8 @@ private fun BrowseContent(
     usedCache: Boolean,
     onOpen: (DirectoryNode) -> Unit,
 ) {
+    val depth = decodedPath.split('/').count { it.isNotEmpty() }
+    val insideManual = depth >= 3 // make/year/model(-engine): sections need the tree
     Column(modifier = Modifier.fillMaxSize()) {
         BreadcrumbBar(
             parts = directory.breadcrumb,
@@ -208,11 +211,13 @@ private fun BrowseContent(
             )
         }
         SelectorRow(navController, vm, decodedPath)
-        TreeList(
-            nodes = directory.tree,
-            onOpen = onOpen,
-            modifier = Modifier.weight(1f),
-        )
+        if (insideManual && directory.tree.isNotEmpty()) {
+            TreeList(
+                nodes = directory.tree,
+                onOpen = onOpen,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -274,22 +279,30 @@ private fun SelectorRow(
         }
     }
 
-    fun navigateTo(vararg parts: String) {
-        val path = parts.joinToString("/")
+    fun navigateToPath(path: String) {
         navController.navigate(Routes.browsePath(PathUtils.encodeForNav(path)))
     }
 
+    fun navigateTo(vararg parts: String) {
+        navigateToPath(parts.joinToString("/"))
+    }
+
+    // A model picked from the dropdown but not yet narrowed to an engine:
+    // held in state so the Engine dropdown appears without navigating first.
+    var selectedModelLabel by remember { mutableStateOf<String?>(null) }
+
     // Map the third path segment (model or model+engine) onto the model list.
-    val currentModelLabel: String? = when {
+    val pathModelLabel: String? = when {
         seg2 == null -> null
         models.isEmpty() -> seg2 // before the list loads, show the raw segment
         models.any { it.label == seg2 } -> seg2
-        else -> models.firstOrNull { seg2!!.startsWith("${it.label} ") }?.label
+        else -> models.firstOrNull { seg2.startsWith("${it.label} ") }?.label
     }
+    val currentModelLabel: String? = selectedModelLabel ?: pathModelLabel
     val currentEngineLabel: String? = when {
         seg2 == null || currentModelLabel == null || seg2 == currentModelLabel -> null
         models.isEmpty() -> null
-        else -> seg2!!.removePrefix("$currentModelLabel ")
+        else -> seg2?.removePrefix("$currentModelLabel ")
     }
     val selectedModel = models.firstOrNull { it.label == currentModelLabel }
     val engineOptions = selectedModel?.engines ?: emptyList()
@@ -329,11 +342,15 @@ private fun SelectorRow(
             error = modelsError,
             onSelect = { label ->
                 val choice = models.firstOrNull { it.label == label }
-                if (choice != null && choice.engines.isEmpty()) {
-                    // Single-page model: go straight to its manual.
-                    navigateTo(makeLabel ?: return@SiteDropdown, yearLabel ?: return@SiteDropdown, label)
+                if (choice != null) {
+                    if (choice.engines.isEmpty()) {
+                        // Single-page model: go straight to its manual.
+                        choice.sitePath?.let { navigateToPath(it) }
+                    } else {
+                        // Models with engine variants wait for the Engine dropdown.
+                        selectedModelLabel = label
+                    }
                 }
-                // Models with engine variants wait for the Engine dropdown.
             },
             onRetry = { loadModels() },
             enabled = yearLabel != null,
@@ -346,7 +363,12 @@ private fun SelectorRow(
                 loading = false,
                 error = null,
                 onSelect = { label ->
-                    navigateTo(makeLabel ?: return@SiteDropdown, yearLabel ?: return@SiteDropdown, currentModelLabel ?: return@SiteDropdown, label)
+                    val choice = engineOptions.firstOrNull { it.label == label }
+                    if (choice != null) {
+                        // The engine choice carries the exact site path —
+                        // make/year/"model engine" is ONE path segment.
+                        navigateToPath(choice.sitePath)
+                    }
                 },
                 onRetry = { },
                 enabled = true,
