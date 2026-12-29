@@ -16,9 +16,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -40,15 +43,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
-import com.cjdesign.lemon.net.DirectoryItem
+import com.cjdesign.lemon.net.DirectoryNode
 import com.cjdesign.lemon.net.ParsedDirectory
 import com.cjdesign.lemon.ui.Routes
 import com.cjdesign.lemon.ui.common.BookmarkDialog
+import com.cjdesign.lemon.ui.common.SiteDropdown
 import com.cjdesign.lemon.ui.common.saveBookmark
 import com.cjdesign.lemon.ui.theme.BreadcrumbBar
 import com.cjdesign.lemon.ui.theme.ThemePickerDialog
 import com.cjdesign.lemon.util.PathUtils
 import com.cjdesign.lemon.vm.BrowseViewModel
+import com.cjdesign.lemon.vm.GarageViewModel
 import com.cjdesign.lemon.vm.SessionViewModel
 import kotlinx.coroutines.launch
 
@@ -129,8 +134,8 @@ fun BrowseRoute(
                         }
                         CircularProgressIndicator()
                     } else {
-                        DirectoryList(navController, dir, s.usedCache) {
-                            navController.navigate(Routes.browsePath(PathUtils.encodeForNav(it.sitePath)))
+                        BrowseContent(navController, vm, decodedPath, dir, s.usedCache) { node ->
+                            navController.navigate(Routes.browsePath(PathUtils.encodeForNav(node.sitePath)))
                         }
                     }
                 }
@@ -162,12 +167,20 @@ private fun headingFor(state: BrowseViewModel.UiState): String =
         else -> "Browse"
     }
 
+/**
+ * The browse view for one directory page: breadcrumbs, the make/year/model/
+ * engine selector dropdowns (same component and data as the Garage editor),
+ * and the page's tree rendered collapsed — sections expand on demand instead
+ * of dumping every nested link at once.
+ */
 @Composable
-private fun DirectoryList(
+private fun BrowseContent(
     navController: NavHostController,
+    vm: BrowseViewModel,
+    decodedPath: String,
     directory: ParsedDirectory,
     usedCache: Boolean,
-    onOpen: (DirectoryItem) -> Unit,
+    onOpen: (DirectoryNode) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         BreadcrumbBar(
@@ -194,60 +207,255 @@ private fun DirectoryList(
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(directory.items) { item ->
-                if (item.isHeader) {
-                    SectionHeaderRow(item)
-                } else {
-                    // Per-row section labels only help when the page actually
-                    // mixes several sections (e.g. CHARM + LEMON databases).
-                    val multiSection = directory.items.count { it.isHeader } > 1
-                    DirectoryRow(item, onOpen, showSection = multiSection)
+        SelectorRow(navController, vm, decodedPath)
+        TreeList(
+            nodes = directory.tree,
+            onOpen = onOpen,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * Cascading Make / Year / Model / Engine dropdowns that reflect the current
+ * path and navigate when a choice is made — the browse-side equivalent of
+ * the Garage vehicle editor's dropdowns.
+ */
+@Composable
+private fun SelectorRow(
+    navController: NavHostController,
+    vm: BrowseViewModel,
+    decodedPath: String,
+) {
+    var makes by remember { mutableStateOf<List<GarageViewModel.SiteOption>>(emptyList()) }
+    var makesLoading by remember { mutableStateOf(true) }
+    var makesError by remember { mutableStateOf<String?>(null) }
+    var years by remember { mutableStateOf<List<GarageViewModel.SiteOption>>(emptyList()) }
+    var yearsLoading by remember { mutableStateOf(false) }
+    var yearsError by remember { mutableStateOf<String?>(null) }
+    var models by remember { mutableStateOf<List<GarageViewModel.ModelChoice>>(emptyList()) }
+    var modelsLoading by remember { mutableStateOf(false) }
+    var modelsError by remember { mutableStateOf<String?>(null) }
+
+    val segments = decodedPath.split('/').filter { it.isNotEmpty() }
+    val makeLabel = segments.getOrNull(0)
+    val yearLabel = segments.getOrNull(1)
+    val seg2 = segments.getOrNull(2)
+
+    val scope = rememberCoroutineScope()
+
+    fun loadMakes() {
+        makesLoading = true; makesError = null
+        scope.launch {
+            runCatching { vm.fetchMakes() }
+                .onSuccess { makes = it; makesLoading = false }
+                .onFailure { makesError = it.message ?: "Could not reach the LEMON instance"; makesLoading = false }
+        }
+    }
+
+    fun loadYears() {
+        val make = makeLabel ?: return
+        yearsLoading = true; yearsError = null; years = emptyList()
+        scope.launch {
+            runCatching { vm.fetchYears(make) }
+                .onSuccess { years = it; yearsLoading = false }
+                .onFailure { yearsError = it.message ?: "Could not load years"; yearsLoading = false }
+        }
+    }
+
+    fun loadModels() {
+        val make = makeLabel ?: return
+        val year = yearLabel ?: return
+        modelsLoading = true; modelsError = null; models = emptyList()
+        scope.launch {
+            runCatching { vm.fetchModels(make, year) }
+                .onSuccess { models = it; modelsLoading = false }
+                .onFailure { modelsError = it.message ?: "Could not load models"; modelsLoading = false }
+        }
+    }
+
+    fun navigateTo(vararg parts: String) {
+        val path = parts.joinToString("/")
+        navController.navigate(Routes.browsePath(PathUtils.encodeForNav(path)))
+    }
+
+    // Map the third path segment (model or model+engine) onto the model list.
+    val currentModelLabel: String? = when {
+        seg2 == null -> null
+        models.isEmpty() -> seg2 // before the list loads, show the raw segment
+        models.any { it.label == seg2 } -> seg2
+        else -> models.firstOrNull { seg2!!.startsWith("${it.label} ") }?.label
+    }
+    val currentEngineLabel: String? = when {
+        seg2 == null || currentModelLabel == null || seg2 == currentModelLabel -> null
+        models.isEmpty() -> null
+        else -> seg2!!.removePrefix("$currentModelLabel ")
+    }
+    val selectedModel = models.firstOrNull { it.label == currentModelLabel }
+    val engineOptions = selectedModel?.engines ?: emptyList()
+
+    LaunchedEffect(Unit) { loadMakes() }
+    LaunchedEffect(makeLabel) { if (makeLabel != null) loadYears() }
+    LaunchedEffect(makeLabel, yearLabel) { if (makeLabel != null && yearLabel != null) loadModels() }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        SiteDropdown(
+            label = "Make",
+            currentLabel = makeLabel,
+            options = makes.map { it.label },
+            loading = makesLoading,
+            error = makesError,
+            onSelect = { navigateTo(it) },
+            onRetry = { loadMakes() },
+        )
+        SiteDropdown(
+            label = "Year",
+            currentLabel = yearLabel,
+            options = years.map { it.label },
+            loading = yearsLoading && makeLabel != null,
+            error = yearsError,
+            onSelect = { navigateTo(makeLabel ?: return@SiteDropdown, it) },
+            onRetry = { loadYears() },
+            enabled = makeLabel != null,
+        )
+        SiteDropdown(
+            label = "Model",
+            currentLabel = currentModelLabel,
+            options = models.map { it.label },
+            loading = modelsLoading && yearLabel != null,
+            error = modelsError,
+            onSelect = { label ->
+                val choice = models.firstOrNull { it.label == label }
+                if (choice != null && choice.engines.isEmpty()) {
+                    // Single-page model: go straight to its manual.
+                    navigateTo(makeLabel ?: return@SiteDropdown, yearLabel ?: return@SiteDropdown, label)
                 }
-            }
+                // Models with engine variants wait for the Engine dropdown.
+            },
+            onRetry = { loadModels() },
+            enabled = yearLabel != null,
+        )
+        if (engineOptions.isNotEmpty()) {
+            SiteDropdown(
+                label = "Engine / trim",
+                currentLabel = currentEngineLabel,
+                options = engineOptions.map { it.label },
+                loading = false,
+                error = null,
+                onSelect = { label ->
+                    navigateTo(makeLabel ?: return@SiteDropdown, yearLabel ?: return@SiteDropdown, currentModelLabel ?: return@SiteDropdown, label)
+                },
+                onRetry = { },
+                enabled = true,
+            )
         }
     }
 }
 
-/** Non-clickable section header row (site headings like "Database: CHARM"). */
+/**
+ * The directory tree, collapsed by default. Rows with children show a
+ * chevron; tapping it (or a folder row) expands that section inline using
+ * the tree already parsed from the page — no extra network requests.
+ */
 @Composable
-private fun SectionHeaderRow(item: DirectoryItem) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Spacer(Modifier.height(2.dp))
-        androidx.compose.material3.HorizontalDivider()
+private fun TreeList(
+    nodes: List<DirectoryNode>,
+    onOpen: (DirectoryNode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember(nodes) { mutableStateOf(emptySet<String>()) }
+    val visible = remember(nodes, expanded) { flattenVisible(nodes, expanded) }
+
+    LazyColumn(modifier = modifier) {
+        items(visible) { (node, depth) ->
+            TreeNodeRow(
+                node = node,
+                depth = depth,
+                isExpanded = expanded.contains(keyOf(node)),
+                onToggle = {
+                    val k = keyOf(node)
+                    expanded = if (expanded.contains(k)) expanded - k else expanded + k
+                },
+                onOpen = onOpen,
+            )
+        }
     }
 }
 
+private fun keyOf(node: DirectoryNode): String = node.sitePath.ifBlank { node.title }
+
+private fun flattenVisible(
+    nodes: List<DirectoryNode>,
+    expanded: Set<String>,
+): List<Pair<DirectoryNode, Int>> {
+    val out = mutableListOf<Pair<DirectoryNode, Int>>()
+    fun rec(list: List<DirectoryNode>, depth: Int) {
+        for (node in list) {
+            out += node to depth
+            if (node.children.isNotEmpty() && expanded.contains(keyOf(node))) {
+                rec(node.children, depth + 1)
+            }
+        }
+    }
+    rec(nodes, 0)
+    return out
+}
+
 @Composable
-private fun DirectoryRow(item: DirectoryItem, onOpen: (DirectoryItem) -> Unit, showSection: Boolean = true) {
+private fun TreeNodeRow(
+    node: DirectoryNode,
+    depth: Int,
+    isExpanded: Boolean,
+    onToggle: () -> Unit,
+    onOpen: (DirectoryNode) -> Unit,
+) {
+    if (node.isHeader) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Text(
+                text = node.title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(2.dp))
+            HorizontalDivider()
+        }
+        return
+    }
+    val hasChildren = node.children.isNotEmpty()
+    val navigable = node.sitePath.isNotEmpty()
+
     ListItem(
         headlineContent = {
             Text(
-                text = item.title,
+                text = node.title,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyLarge,
             )
         },
-        supportingContent = if (showSection && item.section != null) {
-            { Text(item.section, style = MaterialTheme.typography.labelSmall) }
-        } else {
-            null
-        },
         leadingContent = {
             Icon(
-                imageVector = if (item.isFolder) Icons.Filled.Folder else Icons.Filled.Description,
+                imageVector = if (hasChildren || !navigable) Icons.Filled.Folder else Icons.Filled.Description,
                 contentDescription = null,
                 modifier = Modifier.size(24.dp),
             )
         },
+        trailingContent = if (hasChildren) {
+            { IconButton(onClick = onToggle) { Icon(if (isExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = "Expand section") } }
+        } else {
+            null
+        },
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onOpen(item) },
+            .padding(start = (depth * 12).dp)
+            .clickable {
+                when {
+                    navigable -> onOpen(node)
+                    hasChildren -> onToggle()
+                }
+            },
     )
 }

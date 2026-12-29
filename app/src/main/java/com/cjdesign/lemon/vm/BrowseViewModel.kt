@@ -79,4 +79,24 @@ class BrowseViewModel(private val sitePath: String) : ViewModel() {
             )
         }
     }
+
+    // --- Selector options for the Browse dropdown row (same data as Garage) ---
+
+    suspend fun fetchMakes(): List<GarageViewModel.SiteOption> {
+        val parsed = App.client.fetchDirectory("", App.siteParser)
+        return parsed.items.filter { !it.isHeader && it.sitePath.isNotEmpty() }
+            .map { GarageViewModel.SiteOption(it.title, it.sitePath) }
+    }
+
+    suspend fun fetchYears(make: String): List<GarageViewModel.SiteOption> {
+        val parsed = App.client.fetchDirectory(make, App.siteParser)
+        return parsed.items.filter { !it.isHeader && it.sitePath.isNotEmpty() }
+            .map { GarageViewModel.SiteOption(it.title, it.sitePath) }
+    }
+
+    suspend fun fetchModels(make: String, year: String): List<GarageViewModel.ModelChoice> {
+        val parsed = App.client.fetchDirectory("$make/$year", App.siteParser)
+        val items = parsed.items.filter { !it.isHeader && it.sitePath.isNotEmpty() }
+        return GarageViewModel.buildModelChoices(items)
+    }
 }

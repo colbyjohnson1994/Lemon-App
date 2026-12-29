@@ -7,10 +7,15 @@ car service manuals at [lemon.cjdesign.page](https://lemon.cjdesign.page/)
 ## Features
 
 - **Browse** — navigate the site's full hierarchy (Make → Year → Model/trim →
-  repair sections, diagrams, procedures) with a native Material 3 list UI,
-  breadcrumbs, and a WebView viewer for content pages. Loading, error and
-  empty states are handled; pages you've visited are cached on disk so they
-  keep working offline (HTML, CSS, icons are served from cache by the WebView).
+  repair sections, diagrams, procedures) with **cascading Make / Year / Model /
+  Engine dropdowns** (the same live-populated component the Garage editor
+  uses, pre-filled from your current path), breadcrumbs, and a WebView viewer
+  for content pages. Directory pages render as a **collapsible tree**: sections
+  and model groups start collapsed and expand inline on demand (the whole
+  subtree is parsed from the page, so expanding needs no extra requests)
+  instead of dumping every nested link at once. Loading, error and empty
+  states are handled; pages you've visited are cached on disk so they keep
+  working offline (HTML, CSS, icons are served from cache by the WebView).
 - **Garage** — save your vehicles (make, year, model/trim, engine notes, VIN
   notes), mark a primary vehicle, edit or remove them. Make, year, model and
   engine/trim are **dropdowns populated live from your LEMON instance** (no
@@ -141,9 +146,12 @@ are handled. Point the app at your instance in Settings.
 
 Tested on an emulator (Android 17 / API 37, medium-phone profile):
 
-- Browse: full hierarchy navigation with live data (69 makes → Honda years →
-  trims → 316-entry repair tree), section headers on year pages,
-  breadcrumbs, loading/error/retry states, cached-copy notice.
+- Browse: cascading make/year/model/engine dropdowns (same component as
+  Garage, pre-filled from the current path); GMC → 2005 verified on device —
+  models render as collapsible rows (Canyon 2WD/4WD, Envoy 2WD/4WD, Jimmy…)
+  and expanding a model reveals its engines inline; section pages like
+  "Repair and Diagnosis" open collapsed, not fully expanded; breadcrumbs,
+  loading/error/retry states, cached-copy notice.
 - WebView viewer: renders original pages (branding, tables, diagrams) and
   serves subresources from cache.
 - Garage: make/year/model dropdowns populated live from the instance

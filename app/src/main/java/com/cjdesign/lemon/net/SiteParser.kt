@@ -98,9 +98,57 @@ class SiteParser {
                 }
             }
         }
+        fun buildTree(element: Element, bareLabel: String?): List<DirectoryNode> {
+            val nodes = mutableListOf<DirectoryNode>()
+            for (child in element.children()) {
+                when (child.tagName()) {
+                    "li" -> {
+                        val labelA = child.children().firstOrNull {
+                            it.tagName() == "a" && it.attr("href").isEmpty() && it.attr("name").isEmpty()
+                        }
+                        val linkA = child.children().firstOrNull {
+                            it.tagName() == "a" && (isRealPage(it) || it.attr("name").isNotEmpty())
+                        }
+                        val nestedUl = child.children().firstOrNull { it.tagName() == "ul" }
+                        val nextLabel = if (labelA != null) labelA.text().ifEmpty { null } else bareLabel
+                        val children = nestedUl?.let { buildTree(it, nextLabel) } ?: emptyList()
+                        when {
+                            labelA != null -> {
+                                // Model/section folder: the bare label groups the
+                                // nested links; the folder itself opens nothing.
+                                nodes.add(DirectoryNode(labelA.text(), "", children = children))
+                            }
+                            linkA != null && isRealPage(linkA) -> {
+                                val rawTitle = linkA.text().ifEmpty { linkA.attr("href") }
+                                val title = if (bareLabel != null) "$bareLabel $rawTitle" else rawTitle
+                                nodes.add(
+                                    DirectoryNode(
+                                        title,
+                                        hrefToSitePath(linkA.attr("href"), url),
+                                        children = children,
+                                    )
+                                )
+                            }
+                            linkA != null -> {
+                                // Virtual split-tree folder: groups nested links.
+                                nodes.add(DirectoryNode(linkA.text().ifEmpty { linkA.attr("name") }, "", children = children))
+                            }
+                        }
+                    }
+                    "h1", "h2", "h3", "h4", "h5", "h6" -> {
+                        val text = child.text().trim()
+                        if (text.isNotEmpty()) nodes.add(DirectoryNode(text, "", isHeader = true))
+                    }
+                    "ul" -> nodes.addAll(buildTree(child, bareLabel))
+                    // div/br/etc. carry no navigable content in the tree view.
+                }
+            }
+            return nodes
+        }
         walk(main, null)
+        val tree = buildTree(main, null)
 
-        return ParsedDirectory(sitePath, heading, intro, breadcrumb, items)
+        return ParsedDirectory(sitePath, heading, intro, breadcrumb, items, tree)
     }
 
     private fun parseBreadcrumb(doc: org.jsoup.nodes.Document): List<BreadcrumbPart> {

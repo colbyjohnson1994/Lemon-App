@@ -51,6 +51,7 @@ import androidx.navigation.NavHostController
 import com.cjdesign.lemon.data.Vehicle
 import com.cjdesign.lemon.ui.Routes
 import com.cjdesign.lemon.ui.common.ConfirmDialog
+import com.cjdesign.lemon.ui.common.SiteDropdown
 import com.cjdesign.lemon.util.PathUtils
 import com.cjdesign.lemon.vm.GarageViewModel
 import com.cjdesign.lemon.vm.SessionViewModel
@@ -391,58 +392,4 @@ private fun VehicleEditorDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
-}
-
-/**
- * A Material dropdown populated from live site data, with loading and
- * error/retry states. Replaces manual typing for make/year/model/engine.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SiteDropdown(
-    label: String,
-    currentLabel: String?,
-    options: List<String>,
-    loading: Boolean,
-    error: String?,
-    onSelect: (String) -> Unit,
-    onRetry: () -> Unit,
-    enabled: Boolean = true,
-) {
-    var expanded by remember { mutableStateOf(false) }
-
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (enabled) expanded = it }) {
-        OutlinedTextField(
-            value = currentLabel ?: "",
-            onValueChange = {},
-            readOnly = true,
-            enabled = enabled,
-            label = { Text(label) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable).fillMaxWidth(),
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            when {
-                loading -> Row(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                ) { CircularProgressIndicator() }
-                error != null -> Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                    Text(error, style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = onRetry) { Text("Retry") }
-                }
-                options.isEmpty() -> Text(
-                    "No options — check the instance URL in Settings",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(12.dp),
-                )
-                else -> options.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option) },
-                        onClick = { onSelect(option); expanded = false },
-                    )
-                }
-            }
-        }
-    }
 }

@@ -95,6 +95,20 @@ class LemonClient(
 /** Result of parsing a site directory page. */
 data class BreadcrumbPart(val label: String, val url: String?)
 
+/**
+ * One node of a directory page's nested tree. The site's directory pages
+ * contain their whole subtree inline, so the app can render sections
+ * collapsed and expand them on demand instead of dumping everything.
+ */
+data class DirectoryNode(
+    val title: String,
+    /** Site path of the page this node opens; empty for headers/folders. */
+    val sitePath: String,
+    /** True for non-navigable section headers (site headings). */
+    val isHeader: Boolean = false,
+    val children: List<DirectoryNode> = emptyList(),
+)
+
 data class DirectoryItem(
     val title: String,
     /** Site path relative to the LEMON root, e.g. "Honda/2005". Empty for headers. */
@@ -116,6 +130,8 @@ data class ParsedDirectory(
     val intro: String,
     val breadcrumb: List<BreadcrumbPart>,
     val items: List<DirectoryItem>,
+    /** Nested tree of the page (headers, folders and leaves), for the tree UI. */
+    val tree: List<DirectoryNode> = emptyList(),
 ) {
     val isDirectory: Boolean get() = items.isNotEmpty()
 }

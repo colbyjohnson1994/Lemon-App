@@ -79,4 +79,24 @@ class SiteParserTest {
         assertEquals("GMC/2005/Canyon%202WD%20L4-2.8L%20VIN%208", twoWd.engines.first().sitePath)
         assertEquals("GMC/2005/Canyon%204WD%20L4-2.8L%20VIN%208", fourWd.engines.first().sitePath)
     }
+
+    @Test
+    fun `tree keeps models collapsed with engines as children`() {
+        val html = loadFixture("gmc2005-year.html")
+        val parsed = parser.parseDirectory(html, "https://example.test/GMC/2005/")
+
+        // Top level: the database header, then models as folders (no page of
+        // their own) or standalone leaves — never a flat engine pile.
+        val tree = parsed.tree
+        assertTrue(tree.any { it.isHeader && it.title == "Database: CHARM" })
+        val canyon = tree.first { !it.isHeader && it.title == "Canyon 2WD" }
+        assertEquals("", canyon.sitePath)
+        assertEquals(listOf("Canyon 2WD L4-2.8L VIN 8", "Canyon 2WD L5-3.5L VIN 6"), canyon.children.map { it.title })
+        assertEquals("GMC/2005/Canyon%202WD%20L4-2.8L%20VIN%208", canyon.children.first().sitePath)
+
+        // Standalone models are leaves in the tree.
+        val jimmy = tree.first { !it.isHeader && it.title.startsWith("Jimmy") }
+        assertTrue(jimmy.children.isEmpty())
+        assertTrue(jimmy.sitePath.isNotEmpty())
+    }
 }
