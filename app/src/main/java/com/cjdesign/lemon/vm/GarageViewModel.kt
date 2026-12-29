@@ -11,9 +11,37 @@ import kotlinx.coroutines.launch
 
 class GarageViewModel : ViewModel() {
 
+    /** One selectable option from the site (label shown to the user + site path). */
+    data class SiteOption(val label: String, val sitePath: String)
+
     val vehicles: StateFlow<List<Vehicle>> =
         App.database.vehicleDao().observeAll()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Live list of makes from the site root (drives the Make dropdown). */
+    suspend fun fetchMakes(): List<SiteOption> {
+        val parsed = App.client.fetchDirectory("", App.siteParser)
+        return parsed.items.filter { !it.isHeader && it.sitePath.isNotEmpty() }
+            .map { SiteOption(it.title, it.sitePath) }
+    }
+
+    /** Live list of years for a make (drives the Year dropdown). */
+    suspend fun fetchYears(make: String): List<SiteOption> {
+        val parsed = App.client.fetchDirectory(make, App.siteParser)
+        return parsed.items.filter { !it.isHeader && it.sitePath.isNotEmpty() }
+            .map { SiteOption(it.title, it.sitePath) }
+    }
+
+    /**
+     * Live list of models/engines for a make+year (drives the Model dropdown).
+     * Model folders with engine variants are already flattened by the parser
+     * into "Model Engine" rows, each carrying its exact site path.
+     */
+    suspend fun fetchModels(make: String, year: String): List<SiteOption> {
+        val parsed = App.client.fetchDirectory("$make/$year", App.siteParser)
+        return parsed.items.filter { !it.isHeader && it.sitePath.isNotEmpty() }
+            .map { SiteOption(it.title, it.sitePath) }
+    }
 
     fun add(vehicle: Vehicle) {
         viewModelScope.launch {
@@ -47,25 +75,5 @@ class GarageViewModel : ViewModel() {
             App.database.vehicleDao().clearPrimary()
             App.database.vehicleDao().setPrimary(vehicle.id, true)
         }
-    }
-
-    /**
-     * Resolves a typed make/year/model into a real site path by fetching the
-     * year's directory page and fuzzy-matching the model link. Returns null
-     * when nothing matches (the vehicle is still saved, just without a path).
-     */
-    suspend fun resolveManualPath(make: String, year: String, model: String): String? {
-        val parsed = runCatching {
-            App.client.fetchDirectory("$make/$year", App.siteParser)
-        }.getOrNull() ?: return null
-
-        val needle = model.trim().lowercase()
-        if (needle.isEmpty()) return parsed.items.firstOrNull()?.sitePath
-
-        val exact = parsed.items.firstOrNull { it.sitePath.substringAfterLast('/').equals(model.trim(), ignoreCase = true) }
-        if (exact != null) return exact.sitePath
-
-        val contains = parsed.items.firstOrNull { it.title.lowercase().contains(needle) }
-        return contains?.sitePath
     }
 }

@@ -28,13 +28,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -59,7 +68,6 @@ fun GarageRoute(navController: NavHostController) {
     var editing by remember { mutableStateOf<Vehicle?>(null) }       // null = dialog closed
     var isNew by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Vehicle?>(null) }
-    var resolving by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Garage") }) },
@@ -116,16 +124,12 @@ fun GarageRoute(navController: NavHostController) {
         VehicleEditorDialog(
             vehicle = editing!!,
             isNew = isNew,
-            resolving = resolving,
-            onResolvingChange = { resolving = it },
+            vm = vm,
+            scope = scope,
             onDismiss = { editing = null },
             onSave = { vehicle ->
-                scope.launch {
-                    val path = vm.resolveManualPath(vehicle.make, vehicle.year, vehicle.model)
-                    val resolved = vehicle.copy(manualPath = path)
-                    if (isNew) vm.add(resolved) else vm.update(resolved)
-                    editing = null
-                }
+                if (isNew) vm.add(vehicle) else vm.update(vehicle)
+                editing = null
             },
         )
     }
@@ -187,58 +191,192 @@ private fun VehicleCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VehicleEditorDialog(
     vehicle: Vehicle,
     isNew: Boolean,
-    resolving: Boolean,
-    onResolvingChange: (Boolean) -> Unit,
+    vm: GarageViewModel,
+    scope: kotlinx.coroutines.CoroutineScope,
     onDismiss: () -> Unit,
     onSave: (Vehicle) -> Unit,
 ) {
-    var make by remember { mutableStateOf(vehicle.make) }
-    var year by remember { mutableStateOf(vehicle.year) }
-    var model by remember { mutableStateOf(vehicle.model) }
+    var makeSelection by remember { mutableStateOf<GarageViewModel.SiteOption?>(null) }
+    var yearSelection by remember { mutableStateOf<GarageViewModel.SiteOption?>(null) }
+    var modelSelection by remember { mutableStateOf<GarageViewModel.SiteOption?>(null) }
     var engineNote by remember { mutableStateOf(vehicle.engineNote ?: "") }
     var notes by remember { mutableStateOf(vehicle.notes ?: "") }
     var isPrimary by remember { mutableStateOf(vehicle.isPrimary) }
+
+    // Option lists fetched live from the configured LEMON instance.
+    var makes by remember { mutableStateOf<List<GarageViewModel.SiteOption>>(emptyList()) }
+    var makesLoading by remember { mutableStateOf(true) }
+    var makesError by remember { mutableStateOf<String?>(null) }
+    var years by remember { mutableStateOf<List<GarageViewModel.SiteOption>>(emptyList()) }
+    var yearsLoading by remember { mutableStateOf(false) }
+    var yearsError by remember { mutableStateOf<String?>(null) }
+    var models by remember { mutableStateOf<List<GarageViewModel.SiteOption>>(emptyList()) }
+    var modelsLoading by remember { mutableStateOf(false) }
+    var modelsError by remember { mutableStateOf<String?>(null) }
+
+    // Preselect existing values when editing a saved vehicle.
+    val makeLabel = makeSelection?.label ?: vehicle.make
+    val yearLabel = yearSelection?.label ?: vehicle.year
+    val modelLabel = modelSelection?.label ?: vehicle.model
+
+    fun loadMakes() {
+        makesLoading = true; makesError = null
+        scope.launch {
+            runCatching { vm.fetchMakes() }
+                .onSuccess { makes = it; makesLoading = false }
+                .onFailure { makesError = it.message ?: "Could not reach the LEMON instance"; makesLoading = false }
+        }
+    }
+
+    LaunchedEffect(Unit) { loadMakes() }
+
+    LaunchedEffect(makeLabel) {
+        if (makeLabel.isNotBlank()) {
+            yearsLoading = true; yearsError = null; years = emptyList(); modelSelection = null; models = emptyList()
+            runCatching { vm.fetchYears(makeLabel) }
+                .onSuccess { years = it; yearsLoading = false }
+                .onFailure { yearsError = it.message ?: "Could not load years"; yearsLoading = false }
+        }
+    }
+
+    LaunchedEffect(makeLabel, yearLabel) {
+        if (makeLabel.isNotBlank() && yearLabel.isNotBlank()) {
+            modelsLoading = true; modelsError = null; models = emptyList()
+            runCatching { vm.fetchModels(makeLabel, yearLabel) }
+                .onSuccess { models = it; modelsLoading = false }
+                .onFailure { modelsError = it.message ?: "Could not load models"; modelsLoading = false }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (isNew) "Add vehicle" else "Edit vehicle") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = make, onValueChange = { make = it }, label = { Text("Make") }, singleLine = true)
-                OutlinedTextField(value = year, onValueChange = { year = it }, label = { Text("Year") }, singleLine = true)
-                OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("Model / trim") }, singleLine = true)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            ) {
+                SiteDropdown(
+                    label = "Make",
+                    currentLabel = makeLabel.ifBlank { null },
+                    options = makes,
+                    loading = makesLoading,
+                    error = makesError,
+                    onSelect = { makeSelection = it },
+                    onRetry = { loadMakes() },
+                )
+                SiteDropdown(
+                    label = "Year",
+                    currentLabel = yearLabel.ifBlank { null },
+                    options = years,
+                    loading = yearsLoading && makeLabel.isNotBlank(),
+                    error = yearsError,
+                    onSelect = { yearSelection = it },
+                    onRetry = { yearsLoading = true; yearsError = null; scope.launch { runCatching { vm.fetchYears(makeLabel) }.onSuccess { years = it; yearsLoading = false }.onFailure { yearsError = it.message; yearsLoading = false } } },
+                    enabled = makeLabel.isNotBlank(),
+                )
+                SiteDropdown(
+                    label = "Model",
+                    currentLabel = modelLabel.ifBlank { null },
+                    options = models,
+                    loading = modelsLoading && yearLabel.isNotBlank(),
+                    error = modelsError,
+                    onSelect = { modelSelection = it },
+                    onRetry = { modelsLoading = true; modelsError = null; scope.launch { runCatching { vm.fetchModels(makeLabel, yearLabel) }.onSuccess { models = it; modelsLoading = false }.onFailure { modelsError = it.message; modelsLoading = false } } },
+                    enabled = yearLabel.isNotBlank(),
+                )
                 OutlinedTextField(value = engineNote, onValueChange = { engineNote = it }, label = { Text("Engine / trim notes (optional)") })
                 OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes, VIN (optional)") })
                 Row {
                     androidx.compose.material3.Checkbox(checked = isPrimary, onCheckedChange = { isPrimary = it })
                     Text("Primary vehicle", style = MaterialTheme.typography.bodyMedium)
                 }
-                if (resolving) {
-                    Text("Looking up manual on lemon.cjdesign.page…", style = MaterialTheme.typography.labelSmall)
-                }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
+                    val make = makeSelection?.label ?: vehicle.make
+                    val year = yearSelection?.label ?: vehicle.year
+                    val model = modelSelection?.label ?: vehicle.model
+                    // A dropdown selection knows its exact site path; legacy
+                    // free-text values keep whatever path was resolved before.
+                    val manualPath = modelSelection?.sitePath
+                        ?: (if (isNew) null else vehicle.manualPath)
                     onSave(
                         vehicle.copy(
                             make = make.trim(),
                             year = year.trim(),
                             model = model.trim(),
+                            manualPath = manualPath,
                             engineNote = engineNote.trim().ifBlank { null },
                             notes = notes.trim().ifBlank { null },
                             isPrimary = isPrimary,
                         )
                     )
                 },
-                enabled = make.isNotBlank() && year.isNotBlank() && model.isNotBlank(),
+                enabled = makeLabel.isNotBlank() && yearLabel.isNotBlank() && modelLabel.isNotBlank(),
             ) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/**
+ * A Material dropdown populated from live site data, with loading and
+ * error/retry states. Replaces manual typing for make/year/model.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SiteDropdown(
+    label: String,
+    currentLabel: String?,
+    options: List<GarageViewModel.SiteOption>,
+    loading: Boolean,
+    error: String?,
+    onSelect: (GarageViewModel.SiteOption) -> Unit,
+    onRetry: () -> Unit,
+    enabled: Boolean = true,
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (enabled) expanded = it }) {
+        OutlinedTextField(
+            value = currentLabel ?: "",
+            onValueChange = {},
+            readOnly = true,
+            enabled = enabled,
+            label = { Text(label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable).fillMaxWidth(),
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            when {
+                loading -> Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.Center,
+                ) { CircularProgressIndicator() }
+                error != null -> Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                    Text(error, style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = onRetry) { Text("Retry") }
+                }
+                options.isEmpty() -> Text(
+                    "No options — check the instance URL in Settings",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(12.dp),
+                )
+                else -> options.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option.label) },
+                        onClick = { onSelect(option); expanded = false },
+                    )
+                }
+            }
+        }
+    }
 }

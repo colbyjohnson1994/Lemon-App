@@ -5,6 +5,7 @@ import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.CarRepair
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -16,6 +17,7 @@ import com.cjdesign.lemon.ui.bookmarks.BookmarksRoute
 import com.cjdesign.lemon.ui.browse.BrowseRoute
 import com.cjdesign.lemon.ui.manual.ManualRoute
 import com.cjdesign.lemon.ui.search.SearchRoute
+import com.cjdesign.lemon.ui.settings.SettingsRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -29,6 +31,7 @@ object Routes {
     const val GARAGE = "garage"
     const val BOOKMARKS = "bookmarks"
     const val SEARCH = "search"
+    const val SETTINGS = "settings"
 
     fun browsePath(encoded: String) = "browse/$encoded"
     fun manualPath(encoded: String) = "manual/$encoded"
@@ -57,6 +60,7 @@ fun LemonNavHost(navController: NavHostController, startDestination: String = Ro
         composable(Routes.GARAGE) { GarageRoute(navController) }
         composable(Routes.BOOKMARKS) { BookmarksRoute(navController) }
         composable(Routes.SEARCH) { SearchRoute(navController) }
+        composable(Routes.SETTINGS) { SettingsRoute() }
     }
 }
 
@@ -67,4 +71,5 @@ val topLevelTabs = listOf(
     TopLevelTab(Routes.GARAGE, Icons.Filled.CarRepair, "Garage"),
     TopLevelTab(Routes.BOOKMARKS, Icons.Filled.Bookmarks, "Bookmarks"),
     TopLevelTab(Routes.SEARCH, Icons.Filled.Search, "Search"),
+    TopLevelTab(Routes.SETTINGS, Icons.Filled.Settings, "Settings"),
 )

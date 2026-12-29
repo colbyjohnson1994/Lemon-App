@@ -12,16 +12,21 @@ car service manuals at [lemon.cjdesign.page](https://lemon.cjdesign.page/)
   empty states are handled; pages you've visited are cached on disk so they
   keep working offline (HTML, CSS, icons are served from cache by the WebView).
 - **Garage** — save your vehicles (make, year, model/trim, engine notes, VIN
-  notes), mark a primary vehicle, edit or remove them. The app resolves each
-  vehicle to its real manual path on the site so you can jump straight into
-  its manual in one tap.
+  notes), mark a primary vehicle, edit or remove them. Make, year and model
+  are **dropdowns populated live from your LEMON instance** (no typing), and
+  each selection stores the exact site path, so the Garage card opens that
+  vehicle's manual in one tap.
 - **Bookmarks** — bookmark any page or section (wiring diagram, brake
   procedure, DTC list, …) with an optional label, note and vehicle
   association. A dedicated Bookmarks tab lets you filter by vehicle, search,
   open, edit and delete. Bookmarks persist across restarts (Room).
-- **Search** — search across all makes (make → year → model matching,
-  breadth-limited and cancellable) or inside the manual you're currently
-  viewing (the site's "split tree" pages are parsed for every section link).
+- **Search** — pick which shop manual to search with a vehicle dropdown
+  (or search all makes / the manual you're browsing), breadth-limited and
+  cancellable.
+- **Settings** — point the app at any LEMON instance: the default public
+  site or your own LEMON/CHARM website (URL stored in DataStore, with a
+  connection test). All browsing, search, garage and caching follow the
+  configured instance.
 - **Theming** — Material 3 with dynamic colors on Android 12+, plus manual
   System/Light/Dark selection persisted with DataStore.
 
@@ -109,19 +114,36 @@ exists. Breadcrumb parts that are in-page anchors (`#Section/`) are shown as
 labels but not navigated. Pages with no links at all are treated as content
 pages and shown in the WebView viewer.
 
+On the generated make/year/model selection pages, headings ("Database:
+CHARM" / "Database: LEMON") become visible section headers in the list, and
+models with several engine variants get the model name prefixed to each
+variant row — so every row says exactly what it selects.
+
+The parser works on stock LEMON websites and on custom instances built from
+lemon-website-source-code: the site generator's indexing/routing code is
+identical between stock and typical forks (verified by diffing the
+instance's git history against its initial commit), so URL structure is the
+same; only cosmetic details like breadcrumb markup differ, and both shapes
+are handled. Point the app at your instance in Settings.
+
 ## Verified on device
 
-Tested on emulators (Android 17 / API 37, phone and tablet profiles):
+Tested on an emulator (Android 17 / API 37, medium-phone profile):
 
-- Browse: full hierarchy navigation with live data (69 makes → 57 Honda years
-  → 79 trims for 2005 → 316-entry repair tree), breadcrumbs, loading/error/
-  retry states, cached-copy notice.
+- Browse: full hierarchy navigation with live data (69 makes → Honda years →
+  trims → 316-entry repair tree), section headers on year pages,
+  breadcrumbs, loading/error/retry states, cached-copy notice.
 - WebView viewer: renders original pages (branding, tables, diagrams) and
   serves subresources from cache.
-- In-manual search and global search; bottom navigation; deep links
-  (`lemonmanuals://...`); System/Light/Dark theming.
-- Release pipeline: `v1.0.5` published to the Releases tab with a signed
-  APK + AAB; the tag workflow builds and signs in CI using repository
+- Garage: make/year/model dropdowns populated live from the instance
+  (cascading fetches), save stores the exact site path, and the vehicle card
+  opens its manual in one tap.
+- Search: shop-manual vehicle dropdown; in-manual and global search.
+- Settings: instance URL field, save, reset, and a connection test that
+  loads the instance home page.
+- Deep links (`lemonmanuals://...`); System/Light/Dark theming.
+- Release pipeline: `v1.0.5` and later published to the Releases tab with
+  signed APK + AAB; the tag workflow builds and signs in CI using repository
   secrets.
 
 Known limitations: on the slow software-rendered test emulator, injected

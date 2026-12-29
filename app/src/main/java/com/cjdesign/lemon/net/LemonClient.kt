@@ -15,7 +15,11 @@ import java.util.zip.GZIPInputStream
  * (no extra dependencies) on the IO dispatcher, stores every successful
  * page in [PageCache], and can fall back to the cache when offline.
  */
-class LemonClient(private val cache: PageCache) {
+class LemonClient(
+    private val cache: PageCache,
+    /** Supplies the currently configured LEMON instance base URL. */
+    private val baseUrlProvider: () -> String = { com.cjdesign.lemon.util.PathUtils.DEFAULT_BASE_URL },
+) {
 
     private val userAgent = "LemonManualsApp/1.0 (Android)"
 
@@ -79,13 +83,13 @@ class LemonClient(private val cache: PageCache) {
 
     /** Convenience: fetch + parse a directory page into a native-friendly tree. */
     suspend fun fetchDirectory(sitePath: String, parser: SiteParser): ParsedDirectory {
-        val url = PathUtils.toUrl(sitePath)
+        val url = PathUtils.toUrl(baseUrlProvider(), sitePath)
         val html = fetchCached(url)
         return parser.parseDirectory(html, url)
     }
 
     /** Fetch raw HTML of any page (content pages included). */
-    suspend fun fetchPageHtml(sitePath: String): String = fetchCached(PathUtils.toUrl(sitePath))
+    suspend fun fetchPageHtml(sitePath: String): String = fetchCached(PathUtils.toUrl(baseUrlProvider(), sitePath))
 }
 
 /** Result of parsing a site directory page. */
@@ -93,13 +97,15 @@ data class BreadcrumbPart(val label: String, val url: String?)
 
 data class DirectoryItem(
     val title: String,
-    /** Site path relative to the LEMON root, e.g. "Honda/2005". */
+    /** Site path relative to the LEMON root, e.g. "Honda/2005". Empty for headers. */
     val sitePath: String,
     val iconUrl: String?,
     /** Optional grouping header this item appeared under (e.g. "Database: LEMON"). */
     val section: String?,
     /** True for folder links (the site's "split tree" uses <a name="..."> for collapsible folders). */
     val isFolder: Boolean,
+    /** True for non-clickable section headers (site headings, model group labels). */
+    val isHeader: Boolean = false,
 )
 
 data class ParsedDirectory(

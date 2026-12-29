@@ -121,7 +121,7 @@ fun BrowseRoute(
                             sessionVm.setManualContext(root, sessionVm.vehicleId.value)
                         }
                     }
-                    if (dir.items.isEmpty() && decodedPath.isNotEmpty()) {
+                    if (dir.items.none { !it.isHeader } && decodedPath.isNotEmpty()) {
                         android.util.Log.d("LemonUI", "Browse leaf handoff -> manual $decodedPath")
                         // Leaf content page: hand off to the WebView viewer.
                         LaunchedEffect(decodedPath) {
@@ -173,7 +173,8 @@ private fun DirectoryList(
         BreadcrumbBar(
             parts = directory.breadcrumb,
             onNavigate = { url ->
-                val path = url?.removePrefix("https://lemon.cjdesign.page/")?.trimEnd('/') ?: ""
+                val base = com.cjdesign.lemon.App.settings.baseUrl.value.trimEnd('/')
+                val path = url?.removePrefix("$base/")?.trimEnd('/') ?: ""
                 if (path.isNotEmpty()) {
                     navController.navigate(Routes.browsePath(PathUtils.encodeForNav(path)))
                 }
@@ -195,14 +196,35 @@ private fun DirectoryList(
         }
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             items(directory.items) { item ->
-                DirectoryRow(item, onOpen)
+                if (item.isHeader) {
+                    SectionHeaderRow(item)
+                } else {
+                    // Per-row section labels only help when the page actually
+                    // mixes several sections (e.g. CHARM + LEMON databases).
+                    val multiSection = directory.items.count { it.isHeader } > 1
+                    DirectoryRow(item, onOpen, showSection = multiSection)
+                }
             }
         }
     }
 }
 
+/** Non-clickable section header row (site headings like "Database: CHARM"). */
 @Composable
-private fun DirectoryRow(item: DirectoryItem, onOpen: (DirectoryItem) -> Unit) {
+private fun SectionHeaderRow(item: DirectoryItem) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(Modifier.height(2.dp))
+        androidx.compose.material3.HorizontalDivider()
+    }
+}
+
+@Composable
+private fun DirectoryRow(item: DirectoryItem, onOpen: (DirectoryItem) -> Unit, showSection: Boolean = true) {
     ListItem(
         headlineContent = {
             Text(
@@ -212,8 +234,10 @@ private fun DirectoryRow(item: DirectoryItem, onOpen: (DirectoryItem) -> Unit) {
                 style = MaterialTheme.typography.bodyLarge,
             )
         },
-        supportingContent = item.section?.let { section ->
-            { Text(section, style = MaterialTheme.typography.labelSmall) }
+        supportingContent = if (showSection && item.section != null) {
+            { Text(item.section, style = MaterialTheme.typography.labelSmall) }
+        } else {
+            null
         },
         leadingContent = {
             Icon(

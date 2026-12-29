@@ -18,7 +18,7 @@ object App {
     val settings: SettingsRepository by lazy { SettingsRepository(instance) }
     val pageCache: PageCache by lazy { PageCache(instance) }
     val siteParser: SiteParser by lazy { SiteParser() }
-    val client: LemonClient by lazy { LemonClient(pageCache) }
+    val client: LemonClient by lazy { LemonClient(pageCache, baseUrlProvider = { settings.baseUrl.value }) }
 }
 
 class LemonApp : Application() {

@@ -52,7 +52,7 @@ class BrowseViewModel(private val sitePath: String) : ViewModel() {
     fun load() {
         viewModelScope.launch {
             _state.value = UiState.Loading
-            val url = PathUtils.toUrl(sitePath)
+            val url = PathUtils.toUrl(App.settings.baseUrl.value, sitePath)
             val result = runCatching { App.client.fetchCached(url) }
             result.fold(
                 onSuccess = { html ->
@@ -73,7 +73,7 @@ class BrowseViewModel(private val sitePath: String) : ViewModel() {
                     if (parsed != null && parsed.isDirectory) {
                         _state.value = UiState.Success(parsed, usedCache = true)
                     } else {
-                        _state.value = UiState.Error(e.message ?: "Could not reach lemon.cjdesign.page")
+                        _state.value = UiState.Error(e.message ?: "Could not reach the configured LEMON instance")
                     }
                 },
             )

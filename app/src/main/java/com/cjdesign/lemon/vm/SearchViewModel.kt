@@ -3,9 +3,12 @@ package com.cjdesign.lemon.vm
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cjdesign.lemon.App
+import com.cjdesign.lemon.data.Vehicle
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class SearchMatch(
@@ -29,6 +32,42 @@ class SearchViewModel : ViewModel() {
 
     private val _progress = MutableStateFlow(0f)
     val progress: StateFlow<Float> = _progress.asStateFlow()
+
+    /** Garage vehicles, for the "which manual should I search?" dropdown. */
+    val vehicles: StateFlow<List<Vehicle>> =
+        App.database.vehicleDao().observeAll()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Search inside one of the garage vehicles' manuals. Uses the stored
+     * site path when present, otherwise resolves make/year/model on the fly.
+     */
+    fun searchInVehicle(vehicle: Vehicle, query: String) {
+        viewModelScope.launch {
+            _state.value = UiState.Searching
+            _progress.value = 0f
+            val path = vehicle.manualPath ?: resolveManualPath(vehicle)
+            if (path == null) {
+                _state.value = UiState.Error("Could not find \"${vehicle.make} ${vehicle.year} ${vehicle.model}\" on this LEMON instance")
+                return@launch
+            }
+            searchInManual(path, query)
+        }
+    }
+
+    /**
+     * Resolves a saved vehicle to its manual root path by matching its model
+     * (then year, then make) against the site's selection pages.
+     */
+    private suspend fun resolveManualPath(vehicle: Vehicle): String? {
+        val needle = vehicle.model.trim().lowercase()
+        val yearDir = runCatching { App.client.fetchDirectory("${vehicle.make}/${vehicle.year}", App.siteParser) }.getOrNull() ?: return null
+        val models = yearDir.items.filter { !it.isHeader }
+        val exact = models.firstOrNull { it.sitePath.substringAfterLast('/').equals(vehicle.model.trim(), ignoreCase = true) }
+        if (exact != null) return "${vehicle.make}/${vehicle.year}/${exact.sitePath.substringAfterLast('/')}"
+        val contains = models.firstOrNull { it.title.lowercase().contains(needle) }
+        return contains?.let { "${vehicle.make}/${vehicle.year}/${it.sitePath.substringAfterLast('/')}" }
+    }
 
     /**
      * Search inside one manual tree. Tries the manual's "split tree" page
@@ -59,7 +98,7 @@ class SearchViewModel : ViewModel() {
                 return@launch
             }
             val needle = query.trim().lowercase()
-            val matches = items.filter { it.title.lowercase().contains(needle) }.map {
+            val matches = items.filter { !it.isHeader && it.sitePath.isNotEmpty() && it.title.lowercase().contains(needle) }.map {
                 SearchMatch(it.title, it.sitePath, manualPath.replace("/", " › "))
             }
             _state.value = UiState.Results(matches, truncated = false)
@@ -82,12 +121,12 @@ class SearchViewModel : ViewModel() {
 
             val home = runCatching { App.client.fetchDirectory("", App.siteParser) }.getOrNull()
             if (home == null) {
-                _state.value = UiState.Error("Could not reach lemon.cjdesign.page")
+                _state.value = UiState.Error("Could not reach the configured LEMON instance")
                 return@launch
             }
 
-            val makes = home.items.filter { it.title.lowercase().contains(needle) }
-            val makesToScan = if (makes.isEmpty()) home.items else makes
+            val makes = home.items.filter { !it.isHeader && it.title.lowercase().contains(needle) }
+            val makesToScan = if (makes.isEmpty()) home.items.filter { !it.isHeader } else makes
             val results = mutableListOf<SearchMatch>()
             var scanned = 0
 
@@ -97,12 +136,12 @@ class SearchViewModel : ViewModel() {
                 val yearDir = runCatching { App.client.fetchDirectory(make.sitePath, App.siteParser) }.getOrNull()
                 if (yearDir == null) continue
 
-                val years = yearDir.items.filter { it.title.contains(needle) || needle.contains(it.title.lowercase()) }
-                val yearsToScan = if (years.isEmpty()) yearDir.items else years
+                val years = yearDir.items.filter { !it.isHeader && (it.title.contains(needle) || needle.contains(it.title.lowercase())) }
+                val yearsToScan = if (years.isEmpty()) yearDir.items.filter { !it.isHeader } else years
                 for (year in yearsToScan.take(6)) {
                     val modelDir = runCatching { App.client.fetchDirectory("${make.sitePath}/${year.sitePath.substringAfterLast('/')}", App.siteParser) }.getOrNull()
                     if (modelDir == null) continue
-                    val models = modelDir.items.filter { it.title.lowercase().contains(needle) }
+                    val models = modelDir.items.filter { !it.isHeader && it.sitePath.isNotEmpty() && it.title.lowercase().contains(needle) }
                     for (model in models.take(6)) {
                         results.add(SearchMatch(model.title, "${make.sitePath}/${year.sitePath.substringAfterLast('/')}/${model.sitePath.substringAfterLast('/')}", "${make.title} › ${year.title}"))
                         if (results.size >= 60) break

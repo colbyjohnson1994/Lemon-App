@@ -15,7 +15,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +26,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,23 +40,26 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.cjdesign.lemon.ui.Routes
+import com.cjdesign.lemon.data.Vehicle
 import com.cjdesign.lemon.util.PathUtils
 import com.cjdesign.lemon.vm.SearchViewModel
 import com.cjdesign.lemon.vm.SessionViewModel
 
-private enum class SearchScope { GLOBAL, CURRENT_MANUAL }
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchRoute(navController: NavHostController) {
     val vm: SearchViewModel = viewModel()
     val state by vm.state.collectAsState()
     val progress by vm.progress.collectAsState()
+    val vehicles by vm.vehicles.collectAsState()
     val activityOwner = androidx.activity.compose.LocalActivity.current as androidx.activity.ComponentActivity
     val sessionVm: SessionViewModel = viewModel(activityOwner, "session") { SessionViewModel() }
     val manualPath by sessionVm.manualPath.collectAsState()
 
     var query by remember { mutableStateOf("") }
-    var scope by remember { mutableStateOf(SearchScope.GLOBAL) }
+    // Which shop manual to search: null = all makes, otherwise a garage vehicle.
+    var selectedVehicle by remember { mutableStateOf<Vehicle?>(null) }
+    var vehicleMenuExpanded by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Search") }) },
@@ -65,31 +73,45 @@ fun SearchRoute(navController: NavHostController) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // Shop manual vehicle selection dropdown.
+            ExposedDropdownMenuBox(
+                expanded = vehicleMenuExpanded,
+                onExpandedChange = { vehicleMenuExpanded = it },
+                modifier = Modifier.padding(horizontal = 16.dp),
             ) {
-                FilterChip(
-                    selected = scope == SearchScope.GLOBAL,
-                    onClick = { scope = SearchScope.GLOBAL },
-                    label = { Text("All makes") },
+                OutlinedTextField(
+                    value = selectedVehicle?.let { "${it.year} ${it.make} ${it.model}" }
+                        ?: manualPath?.substringAfterLast('/')
+                        ?: "All makes",
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Search in") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = vehicleMenuExpanded) },
+                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable).fillMaxWidth(),
                 )
-                FilterChip(
-                    selected = scope == SearchScope.CURRENT_MANUAL && manualPath != null,
-                    enabled = manualPath != null,
-                    onClick = { scope = SearchScope.CURRENT_MANUAL },
-                    label = { Text(manualPath?.substringAfterLast('/') ?: "Current manual") },
-                )
+                ExposedDropdownMenu(expanded = vehicleMenuExpanded, onDismissRequest = { vehicleMenuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text("All makes") },
+                        onClick = { selectedVehicle = null; vehicleMenuExpanded = false },
+                    )
+                    vehicles.forEach { vehicle ->
+                        DropdownMenuItem(
+                            text = { Text("${vehicle.year} ${vehicle.make} ${vehicle.model}") },
+                            onClick = { selectedVehicle = vehicle; vehicleMenuExpanded = false },
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = {
-                    when (scope) {
-                        SearchScope.GLOBAL -> vm.searchGlobal(query)
-                        SearchScope.CURRENT_MANUAL -> {
-                            val path = manualPath
-                            if (path != null) vm.searchInManual(path, query)
-                        }
+                    val vehicle = selectedVehicle
+                    if (vehicle != null) {
+                        vm.searchInVehicle(vehicle, query)
+                    } else {
+                        val path = manualPath
+                        if (path != null) vm.searchInManual(path, query)
+                        else vm.searchGlobal(query)
                     }
                 },
                 enabled = query.isNotBlank(),

@@ -11,7 +11,8 @@ import java.nio.charset.StandardCharsets
  * safe to pass through Navigation arguments and back.
  */
 object PathUtils {
-    const val BASE_URL = "https://lemon.cjdesign.page"
+    /** Default LEMON instance; users can point the app at another one in Settings. */
+    const val DEFAULT_BASE_URL = "https://lemon.cjdesign.page"
 
     /** "Honda/2005" -> "Honda%2F2005" (single nav-argument safe token). */
     fun encodeForNav(path: String): String =
@@ -19,12 +20,19 @@ object PathUtils {
 
     fun decodeFromNav(token: String): String = URLDecoder.decode(token, StandardCharsets.UTF_8.name())
 
-    /** Builds an absolute URL for a site path, encoding each segment. */
-    fun toUrl(path: String): String {
+    /** Builds an absolute URL for a site path against the configured instance. */
+    fun toUrl(baseUrl: String, path: String): String {
         val clean = path.trim().trim('/')
-        if (clean.isEmpty()) return "$BASE_URL/"
+        val base = baseUrl.trimEnd('/')
+        if (clean.isEmpty()) return "$base/"
         val encoded = clean.split('/').joinToString("/") { encodeSegment(it) }
-        return "$BASE_URL/$encoded/"
+        return "$base/$encoded/"
+    }
+
+    /** "https://host/Honda/2005/" -> "Honda/2005" for any base URL. */
+    fun urlToSitePath(baseUrl: String, url: String): String {
+        val base = baseUrl.trimEnd('/')
+        return url.removePrefix("$base/").trimEnd('/')
     }
 
     /** Resolves an href (possibly relative like "../Foo/" or "/icons/x.svg") against a base URL. */
@@ -44,4 +52,21 @@ object PathUtils {
 
     /** Human-readable label for a path segment, e.g. "Accord%20DX" -> "Accord DX". */
     fun segmentLabel(segment: String): String = URLDecoder.decode(segment, StandardCharsets.UTF_8.name())
+
+    /**
+     * Normalizes a user-entered LEMON instance URL: trims, adds https:// when
+     * no scheme is given, and keeps only scheme + host (an instance always
+     * serves manuals at its root). Null when the input is unusable.
+     */
+    fun normalizeInstanceUrl(raw: String?): String? {
+        val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val withScheme = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            trimmed
+        } else {
+            "https://$trimmed"
+        }
+        val hostPart = withScheme.substringAfter("://").substringBefore('/')
+        if (hostPart.isEmpty() || !hostPart.contains(".")) return null
+        return "${withScheme.substringBefore("://")}://$hostPart"
+    }
 }

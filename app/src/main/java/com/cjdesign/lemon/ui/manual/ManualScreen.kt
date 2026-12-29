@@ -57,7 +57,7 @@ fun ManualRoute(
     navController: NavHostController,
     decodedPath: String,
 ) {
-    val url = PathUtils.toUrl(decodedPath)
+    val url = PathUtils.toUrl(App.settings.baseUrl.value, decodedPath)
     val activityOwner = androidx.activity.compose.LocalActivity.current as androidx.activity.ComponentActivity
     val sessionVm: SessionViewModel = viewModel(activityOwner, "session") { SessionViewModel() }
     val scope = rememberCoroutineScope()
