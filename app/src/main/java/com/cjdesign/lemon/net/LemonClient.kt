@@ -1,0 +1,113 @@
+package com.cjdesign.lemon.net
+
+import com.cjdesign.lemon.util.PathUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.StandardCharsets
+import java.util.zip.GZIPInputStream
+
+/**
+ * Minimal HTTP client for the LEMON Manuals site. Uses HttpURLConnection
+ * (no extra dependencies) on the IO dispatcher, stores every successful
+ * page in [PageCache], and can fall back to the cache when offline.
+ */
+class LemonClient(private val cache: PageCache) {
+
+    private val userAgent = "LemonManualsApp/1.0 (Android)"
+
+    /** Fetch a URL over the network, caching the result. Throws on failure. */
+    suspend fun fetch(url: String): String = withContext(Dispatchers.IO) {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 30_000
+            connection.setRequestProperty("User-Agent", userAgent)
+            connection.setRequestProperty("Accept-Encoding", "gzip")
+            connection.connect()
+
+            when (connection.responseCode) {
+                in 200..299 -> {
+                    val stream = if (connection.contentEncoding?.equals("gzip") == true) {
+                        GZIPInputStream(connection.inputStream)
+                    } else {
+                        connection.inputStream
+                    }
+                    val reader = BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8))
+                    val text = reader.use { it.readText() }
+                    cache.putHtml(url, text)
+                    text
+                }
+                else -> error("HTTP ${connection.responseCode} for $url")
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /** Fetch a URL, preferring the network but falling back to the offline cache. */
+    suspend fun fetchCached(url: String): String =
+        runCatching { fetch(url) }.getOrElse { cache.getHtml(url) ?: throw it }
+
+    /** Fetch binary content (icons, css) with cache fallback. */
+    suspend fun fetchBytes(url: String): ByteArray? = withContext(Dispatchers.IO) {
+        val cached = cache.getResource(url)
+        if (cached != null) return@withContext cached
+        var connection: HttpURLConnection? = null
+        try {
+            connection = URL(url).openConnection() as HttpURLConnection
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 30_000
+            connection.setRequestProperty("User-Agent", userAgent)
+            connection.connect()
+            if (connection.responseCode in 200..299) {
+                val bytes = connection.inputStream.use { it.readBytes() }
+                cache.putResource(url, bytes)
+                bytes
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    /** Convenience: fetch + parse a directory page into a native-friendly tree. */
+    suspend fun fetchDirectory(sitePath: String, parser: SiteParser): ParsedDirectory {
+        val url = PathUtils.toUrl(sitePath)
+        val html = fetchCached(url)
+        return parser.parseDirectory(html, url)
+    }
+
+    /** Fetch raw HTML of any page (content pages included). */
+    suspend fun fetchPageHtml(sitePath: String): String = fetchCached(PathUtils.toUrl(sitePath))
+}
+
+/** Result of parsing a site directory page. */
+data class BreadcrumbPart(val label: String, val url: String?)
+
+data class DirectoryItem(
+    val title: String,
+    /** Site path relative to the LEMON root, e.g. "Honda/2005". */
+    val sitePath: String,
+    val iconUrl: String?,
+    /** Optional grouping header this item appeared under (e.g. "Database: LEMON"). */
+    val section: String?,
+    /** True for folder links (the site's "split tree" uses <a name="..."> for collapsible folders). */
+    val isFolder: Boolean,
+)
+
+data class ParsedDirectory(
+    val sitePath: String,
+    val heading: String,
+    val intro: String,
+    val breadcrumb: List<BreadcrumbPart>,
+    val items: List<DirectoryItem>,
+) {
+    val isDirectory: Boolean get() = items.isNotEmpty()
+}

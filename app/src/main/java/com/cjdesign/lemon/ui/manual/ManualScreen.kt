@@ -1,0 +1,222 @@
+package com.cjdesign.lemon.ui.manual
+
+import android.annotation.SuppressLint
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
+import com.cjdesign.lemon.App
+import com.cjdesign.lemon.ui.common.BookmarkDialog
+import com.cjdesign.lemon.ui.common.saveBookmark
+import com.cjdesign.lemon.ui.theme.ThemePickerDialog
+import com.cjdesign.lemon.util.PathUtils
+import com.cjdesign.lemon.vm.SessionViewModel
+import kotlinx.coroutines.launch
+import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * WebView viewer for manual content pages (procedures, diagrams, tables).
+ *
+ * - Serves every subresource from the on-disk cache when available, so
+ *   previously visited pages keep working offline (css, icons, text).
+ * - Shows a progress bar while the page loads.
+ * - Toolbar provides in-page back, theme switching, bookmarking and closing.
+ */
+@Composable
+fun ManualRoute(
+    navController: NavHostController,
+    decodedPath: String,
+) {
+    val url = PathUtils.toUrl(decodedPath)
+    val activityOwner = androidx.activity.compose.LocalActivity.current as androidx.activity.ComponentActivity
+    val sessionVm: SessionViewModel = viewModel(activityOwner, "session") { SessionViewModel() }
+    val scope = rememberCoroutineScope()
+
+    // Mutable state object (not a delegated local) so the WebView client
+    // closures can update it from non-Compose threads.
+    val loadProgress = remember { mutableFloatStateOf(0f) }
+    var showBookmarkDialog by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    // Remember which manual this page belongs to (for bookmark association
+    // and in-manual search), unless the session already knows.
+    LaunchedEffect(decodedPath) {
+        if (sessionVm.manualPath.value == null) {
+            sessionVm.setManualContext(decodedPath, sessionVm.vehicleId.value)
+        }
+    }
+
+    // Make sure the page itself is cached for offline use.
+    LaunchedEffect(url) {
+        runCatching { App.client.fetchPageHtml(decodedPath) }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(decodedPath.substringAfterLast('/').ifBlank { "Manual" }) },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            val wv = webViewRef
+                            if (wv != null && wv.canGoBack()) wv.goBack()
+                        },
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back in page")
+                    }
+                    IconButton(onClick = { showThemeDialog = true }) {
+                        Icon(Icons.Filled.Palette, contentDescription = "Theme")
+                    }
+                    IconButton(onClick = { showBookmarkDialog = true }) {
+                        Icon(Icons.Filled.BookmarkAdd, contentDescription = "Bookmark this page")
+                    }
+                    IconButton(onClick = { navController.navigateUp() }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close viewer")
+                    }
+                },
+            )
+        },
+    ) { inner ->
+        Box(modifier = Modifier.fillMaxSize().padding(inner)) {
+            AndroidView(
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        webViewRef = this
+                        settings.javaScriptEnabled = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldInterceptRequest(
+                                view: WebView,
+                                request: WebResourceRequest,
+                            ): WebResourceResponse? {
+                                val resourceUrl = request.url.toString()
+                                // 1) Cache hit -> serve locally (works offline).
+                                val cachedHtml = App.pageCache.getHtmlSync(resourceUrl)
+                                if (cachedHtml != null) {
+                                    return WebResourceResponse(
+                                        "text/html", "UTF-8",
+                                        ByteArrayInputStream(cachedHtml.toByteArray()),
+                                    )
+                                }
+                                val cachedBin = App.pageCache.getResourceSync(resourceUrl)
+                                if (cachedBin != null) {
+                                    return WebResourceResponse(
+                                        mimeFor(resourceUrl), null,
+                                        ByteArrayInputStream(cachedBin),
+                                    )
+                                }
+                                // 2) Miss -> fetch once, cache it, and serve.
+                                val fetched = runCatching { fetchSync(resourceUrl) }.getOrNull() ?: return null
+                                App.pageCache.putResourceSync(resourceUrl, fetched)
+                                return WebResourceResponse(
+                                    mimeFor(resourceUrl), null,
+                                    ByteArrayInputStream(fetched),
+                                )
+                            }
+                        }
+
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                loadProgress.value = newProgress.toFloat()
+                            }
+                        }
+
+                        // Prefer the cached copy so the page opens instantly and
+                        // works offline; fall back to a normal network load.
+                        val cached = App.pageCache.getHtmlSync(url)
+                        if (cached != null) {
+                            loadDataWithBaseURL(url, cached, "text/html", "UTF-8", null)
+                        } else {
+                            loadUrl(url)
+                        }
+                    }
+                },
+            )
+            // Progress indicator overlay while loading.
+            if (loadProgress.value in 1f..99f) {
+                LinearProgressIndicator(
+                    progress = { loadProgress.value / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    if (showBookmarkDialog) {
+        BookmarkDialog(
+            path = decodedPath,
+            defaultTitle = decodedPath.substringAfterLast('/').ifBlank { "Manual page" },
+            vehicleId = sessionVm.vehicleId.value,
+            onDismiss = { showBookmarkDialog = false },
+            onSave = { title, note ->
+                scope.launch { saveBookmark(decodedPath, title, sessionVm.vehicleId.value, note) }
+                showBookmarkDialog = false
+            },
+        )
+    }
+
+    if (showThemeDialog) {
+        ThemePickerDialog(onDismiss = { showThemeDialog = false })
+    }
+}
+
+private fun mimeFor(url: String): String = when {
+    url.endsWith(".css") -> "text/css"
+    url.endsWith(".js") -> "text/javascript"
+    url.endsWith(".svg") -> "image/svg+xml"
+    url.endsWith(".png") -> "image/png"
+    url.endsWith(".jpg") || url.endsWith(".jpeg") -> "image/jpeg"
+    url.endsWith(".gif") -> "image/gif"
+    url.endsWith(".webp") -> "image/webp"
+    url.endsWith(".html") || url.endsWith("/") -> "text/html"
+    else -> "application/octet-stream"
+}
+
+private fun fetchSync(url: String): ByteArray {
+    val connection = URL(url).openConnection() as HttpURLConnection
+    connection.connectTimeout = 8_000
+    connection.readTimeout = 15_000
+    connection.setRequestProperty("User-Agent", "LemonManualsApp/1.0 (Android)")
+    try {
+        connection.connect()
+        if (connection.responseCode in 200..299) {
+            return connection.inputStream.use { it.readBytes() }
+        }
+        error("HTTP ${connection.responseCode}")
+    } finally {
+        connection.disconnect()
+    }
+}
