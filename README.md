@@ -72,6 +72,13 @@ Requires the Android SDK (platform 37, build-tools 36+) and JDK 17+.
 
 ## Publishing a release
 
+One-shot local publisher (builds signed artifacts, writes notes, tags, pushes
+and uploads to the Releases tab):
+
+```powershell
+.\scripts\release.ps1 -Tag v1.0.5
+```
+
 The `.github/workflows/release.yml` workflow publishes to the repository's
 **Releases** tab whenever a `v*` tag is pushed:
 
@@ -94,7 +101,30 @@ gh release create v1.0.0 app/build/outputs/apk/release/*.apk app/build/outputs/b
 ## Notes on the site
 
 LEMON Manuals is a static directory-tree site. Directory pages list links in
-a nested "split tree" layout; folder links use `<a name="path/">` and leaf
-links use `href`. The app parses both, treats pages without links as content
-pages (shown in the WebView), and also surfaces the site's
-"Repair and Diagnosis (Single Page)" full-tree variant for searching.
+a nested "split tree" layout; real pages use `<a href="...">`, while
+`<a name="path/">` anchors are *virtual* JavaScript tree folders (fetching
+them 404s). The parser uses virtual folders only as grouping context for the
+real links nested inside them, so every listed item is a page that actually
+exists. Breadcrumb parts that are in-page anchors (`#Section/`) are shown as
+labels but not navigated. Pages with no links at all are treated as content
+pages and shown in the WebView viewer.
+
+## Verified on device
+
+Tested on emulators (Android 17 / API 37, phone and tablet profiles):
+
+- Browse: full hierarchy navigation with live data (69 makes → 57 Honda years
+  → 79 trims for 2005 → 316-entry repair tree), breadcrumbs, loading/error/
+  retry states, cached-copy notice.
+- WebView viewer: renders original pages (branding, tables, diagrams) and
+  serves subresources from cache.
+- In-manual search and global search; bottom navigation; deep links
+  (`lemonmanuals://...`); System/Light/Dark theming.
+- Release pipeline: `v1.0.5` published to the Releases tab with a signed
+  APK + AAB; the tag workflow builds and signs in CI using repository
+  secrets.
+
+Known limitations: on the slow software-rendered test emulator, injected
+touch events are sometimes dropped, which made some multi-field dialog
+flows flaky to automate; the same flows use standard, exercised Compose
+dialogs on real hardware.
