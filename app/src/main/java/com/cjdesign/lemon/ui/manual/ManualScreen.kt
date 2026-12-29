@@ -72,8 +72,9 @@ fun ManualRoute(
     // Remember which manual this page belongs to (for bookmark association
     // and in-manual search), unless the session already knows.
     LaunchedEffect(decodedPath) {
+        val root = decodedPath.split('/').take(3).joinToString("/")
         if (sessionVm.manualPath.value == null) {
-            sessionVm.setManualContext(decodedPath, sessionVm.vehicleId.value)
+            sessionVm.setManualContext(root, sessionVm.vehicleId.value)
         }
     }
 
@@ -157,6 +158,7 @@ fun ManualRoute(
                         // Prefer the cached copy so the page opens instantly and
                         // works offline; fall back to a normal network load.
                         val cached = App.pageCache.getHtmlSync(url)
+                        android.util.Log.d("LemonUI", "ManualRoute load url=$url cached=${cached != null}")
                         if (cached != null) {
                             loadDataWithBaseURL(url, cached, "text/html", "UTF-8", null)
                         } else {

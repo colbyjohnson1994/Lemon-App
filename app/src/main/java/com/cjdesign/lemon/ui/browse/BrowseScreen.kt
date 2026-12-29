@@ -84,6 +84,7 @@ fun BrowseRoute(
         Box(modifier = Modifier.fillMaxSize().padding(inner)) {
             when (val s = state) {
                 is BrowseViewModel.UiState.Loading -> {
+                    android.util.Log.d("LemonUI", "Browse Loading path=$decodedPath")
                     Column(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.Center,
@@ -95,6 +96,7 @@ fun BrowseRoute(
                     }
                 }
                 is BrowseViewModel.UiState.Error -> {
+                    android.util.Log.d("LemonUI", "Browse Error path=$decodedPath msg=${s.message}")
                     Column(
                         modifier = Modifier.fillMaxSize().padding(24.dp),
                         verticalArrangement = Arrangement.Center,
@@ -109,7 +111,18 @@ fun BrowseRoute(
                 }
                 is BrowseViewModel.UiState.Success -> {
                     val dir = s.directory
+                    android.util.Log.d("LemonUI", "Browse Success path=$decodedPath items=${dir.items.size} heading=${dir.heading} cached=${s.usedCache}")
+                    // Remember which manual we are inside so in-manual search
+                    // and bookmarks can associate content with it. The manual
+                    // root is make/year/model; deeper pages belong to it too.
+                    LaunchedEffect(decodedPath) {
+                        if (decodedPath.count { it == '/' } >= 2) {
+                            val root = decodedPath.split('/').take(3).joinToString("/")
+                            sessionVm.setManualContext(root, sessionVm.vehicleId.value)
+                        }
+                    }
                     if (dir.items.isEmpty() && decodedPath.isNotEmpty()) {
+                        android.util.Log.d("LemonUI", "Browse leaf handoff -> manual $decodedPath")
                         // Leaf content page: hand off to the WebView viewer.
                         LaunchedEffect(decodedPath) {
                             navController.navigate(Routes.manualPath(PathUtils.encodeForNav(decodedPath)))

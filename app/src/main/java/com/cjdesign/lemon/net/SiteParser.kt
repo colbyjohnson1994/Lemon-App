@@ -7,11 +7,15 @@ import org.jsoup.nodes.Element
 /**
  * Parses LEMON Manuals directory pages into a native-friendly structure.
  *
- * The site is a static directory tree: index pages list links, often nested
- * in <ul>/<li> "split tree" layout and sometimes grouped under "Database:"
- * headers. Folder links in the split tree use <a name="path/"> instead of
- * href; leaf links use href. We extract breadcrumbs, the heading, intro
- * text and every internal link with its optional section label.
+ * The site is a static directory tree. Two link kinds appear:
+ * - real pages: <a href="..."> links to actual directories/content pages;
+ * - virtual folders: <a name="..."> links used by the site's JavaScript
+ *   "split tree" to expand/collapse sections. These are NOT navigable pages
+ *   (fetching them 404s), so they are used only as grouping context for the
+ *   real links nested inside them.
+ *
+ * Breadcrumb parts may also be in-page anchors ("#Section/"); those are kept
+ * as labels but marked non-navigable.
  */
 class SiteParser {
 
@@ -23,7 +27,12 @@ class SiteParser {
         val breadcrumb = if (breadcrumbDoc != null) {
             breadcrumbDoc.children().mapNotNull { el ->
                 when {
-                    el.tagName() == "a" -> BreadcrumbPart(el.text(), el.attr("href").ifEmpty { null })
+                    el.tagName() == "a" -> {
+                        val href = el.attr("href")
+                        // In-page anchor breadcrumbs are labels, not pages.
+                        val navigable = href.isNotEmpty() && !href.startsWith("#")
+                        BreadcrumbPart(el.text(), if (navigable) href else null)
+                    }
                     el.hasClass("breadcrumb-current") -> BreadcrumbPart(el.text(), null)
                     else -> null
                 }
@@ -40,28 +49,31 @@ class SiteParser {
             .trim()
 
         val items = mutableListOf<DirectoryItem>()
-        var section: String? = null
+        var headerSection: String? = null
+        var folderSection: String? = null
 
         fun walk(element: Element) {
             for (child in element.children()) {
                 when {
                     child.tagName() == "a" -> {
-                        // Folder links in the "split tree" use name="path/" instead of href.
-                        val href = child.attr("href").ifEmpty { child.attr("name") }
+                        val href = child.attr("href")
+                        val name = child.attr("name")
                         if (href.isNotEmpty() && !href.startsWith("http") && !href.startsWith("#") && !href.startsWith("/bundle/")) {
+                            // Real, navigable page.
                             val title = child.text().ifEmpty { href }
                             val icon = child.selectFirst("img")?.attr("src")?.ifEmpty { null }
-                            val isFolder = child.parent()?.let { p ->
-                                p.hasClass("li-folder") || p.selectFirst("ul") != null
-                            } ?: false
-                            items.add(DirectoryItem(title, hrefToSitePath(href, url), icon, section, isFolder))
+                            val section = headerSection ?: folderSection
+                            items.add(DirectoryItem(title, hrefToSitePath(href, url), icon, section, isFolder = false))
+                        } else if (name.isNotEmpty()) {
+                            // Virtual "split tree" folder: not a page, but it
+                            // groups the links nested under it.
+                            folderSection = child.text().ifEmpty { name }
                         }
-                        // Some links wrap nested lists; keep walking through them.
                         walk(child)
                     }
                     child.tagName() == "ul" || child.tagName() == "li" -> walk(child)
                     child.tagName() in setOf("h2", "h3", "h4") -> {
-                        section = child.text()
+                        headerSection = child.text()
                         walk(child)
                     }
                     else -> walk(child)

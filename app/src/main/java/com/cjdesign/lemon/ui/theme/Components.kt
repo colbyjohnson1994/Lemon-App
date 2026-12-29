@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,26 +37,31 @@ fun BreadcrumbBar(
     onNavigate: (url: String?) -> Unit,
 ) {
     if (parts.isEmpty()) return
-    Row(
+    LazyRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         parts.forEachIndexed { index, part ->
             val isLast = index == parts.lastIndex
-            TextButton(
-                onClick = { if (!isLast) onNavigate(part.url) },
-                enabled = !isLast,
-            ) {
-                Text(
-                    text = part.label,
-                    style = if (isLast) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
-                )
-            }
-            if (!isLast) {
-                Text("›", style = MaterialTheme.typography.bodySmall)
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = { if (!isLast) onNavigate(part.url) },
+                        enabled = !isLast,
+                    ) {
+                        Text(
+                            text = part.label,
+                            style = if (isLast) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (!isLast) {
+                        Text("›", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
     }
