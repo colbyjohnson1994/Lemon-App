@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# The Gradle wrapper must stay LF so ./gradlew works on Linux CI runners.
+gradlew text eol=lf
+gradle/wrapper/*.properties text eol=lf

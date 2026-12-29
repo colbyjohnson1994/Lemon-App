@@ -10,7 +10,7 @@
 param(
     [Parameter(Mandatory = $true)]
     [string]$Tag,
-    [string]$Remote = "origin",
+    [string]$Remote = "origin"
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,7 +26,10 @@ $aab = Get-ChildItem app\build\outputs\bundle\release\*.aab | Select-Object -Fir
 if (-not $apk -or -not $aab) { throw "Expected APK/AAB outputs not found" }
 
 Write-Host "==> Generating release notes"
+$ErrorActionPreference = "Continue"
 $prev = git describe --tags --abbrev=0 "$Tag^" 2>$null
+$ErrorActionPreference = "Stop"
+if (-not $prev) { $prev = "" }
 $notes = [System.Collections.Generic.List[string]]::new()
 $notes.Add("## LEMON Manuals $Tag")
 $notes.Add("")
@@ -40,15 +43,17 @@ if ($prev) {
 $notes.AddRange([string[]]($log -split "`n"))
 $notes.Add("")
 $notes.Add("### Assets")
-$notes.Add("- LEMON-Manuals-$Tag.apk — installable release APK (signed)")
-$notes.Add("- LEMON-Manuals-$Tag.aab — Android App Bundle for Play Store uploads")
+$notes.Add("- LEMON-Manuals-$Tag.apk - installable release APK (signed)")
+$notes.Add("- LEMON-Manuals-$Tag.aab - Android App Bundle for Play Store uploads")
 $notesFile = Join-Path $repoRoot "RELEASE_NOTES.md"
 $notes | Set-Content -Path $notesFile -Encoding UTF8
 
 Write-Host "==> Tagging and pushing"
-git tag $Tag
-git push $Remote $Tag
+$ErrorActionPreference = "Continue"
+git tag $Tag 2>$null
+git push $Remote $Tag 2>$null
 git push $Remote main 2>$null
+$ErrorActionPreference = "Stop"
 
 Write-Host "==> Creating GitHub Release"
 $apkName = "LEMON-Manuals-$Tag.apk"
@@ -56,6 +61,7 @@ $aabName = "LEMON-Manuals-$Tag.aab"
 Copy-Item $apk.FullName (Join-Path $repoRoot $apkName)
 Copy-Item $aab.FullName (Join-Path $repoRoot $aabName)
 
+$ErrorActionPreference = "Continue"
 $existing = gh release view $Tag 2>$null
 if ($LASTEXITCODE -eq 0) {
     gh release edit $Tag --notes-file $notesFile
@@ -63,6 +69,7 @@ if ($LASTEXITCODE -eq 0) {
     gh release create $Tag --title "LEMON Manuals $Tag" --notes-file $notesFile
 }
 gh release upload $Tag $apkName $aabName --clobber
+$ErrorActionPreference = "Stop"
 
 Remove-Item $apkName, $aabName
 Write-Host "Done: https://github.com/$(gh repo view --json nameWithOwner -q .nameWithOwner)/releases/tag/$Tag"

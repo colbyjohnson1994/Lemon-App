@@ -20,4 +20,4 @@ keystore.properties
 Thumbs.db
 
 # Scratch files used while developing against the live site
-page.html
+page.htmlkeystore-base64.txt

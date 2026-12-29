@@ -14,7 +14,7 @@ param(
     [string]$KeyAlias = "lemon-release",
     [string]$StorePassword = "",
     [string]$KeyPassword = "",
-    [int]$ValidityDays = 10000,
+    [int]$ValidityDays = 10000
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,34 +26,26 @@ if (-not $StorePassword) { $StorePassword = -join ((48..57) + (65..90) + (97..12
 if (-not $KeyPassword) { $KeyPassword = $StorePassword }
 
 if (Test-Path $jksPath) {
-    Write-Host "Keystore already exists at $jksPath — reusing it."
+    Write-Host "Keystore already exists at $jksPath - reusing it."
 } else {
     Write-Host "Generating new keystore at $jksPath ..."
-    keytool -genkeypair -v `
-        -keystore $jksPath `
-        -alias $KeyAlias `
-        -keyalg RSA -keysize 2048 `
-        -validity $ValidityDays `
-        -storepass $StorePassword `
-        -keypass $KeyPassword `
-        -dname "CN=LEMON Manuals, OU=Mobile, O=LEMON, L=Internet, C=US"
+    $keytoolArgs = @("-genkeypair", "-v", "-keystore", $jksPath, "-alias", $KeyAlias, "-keyalg", "RSA", "-keysize", "2048", "-validity", "$ValidityDays", "-storepass", $StorePassword, "-keypass", $KeyPassword, "-dname", "CN=LEMON Manuals, OU=Mobile, O=LEMON, L=Internet, C=US")
+    & keytool @keytoolArgs
 }
 
 # Write keystore.properties for local Gradle builds.
 $propsPath = Join-Path $repoRoot "keystore.properties"
-@"
-storeFile=signing-release.jks
-storePassword=$StorePassword
-keyAlias=$KeyAlias
-keyPassword=$KeyPassword
-"@ | Set-Content -Path $propsPath -Encoding UTF8
+$propsContent = "storeFile=signing-release.jks`nstorePassword=$StorePassword`nkeyAlias=$KeyAlias`nkeyPassword=$KeyPassword`n"
+[System.IO.File]::WriteAllText($propsPath, $propsContent, [System.Text.UTF8Encoding]::new($false))
 
 Write-Host ""
 Write-Host "keystore.properties written to $propsPath"
 Write-Host ""
 Write-Host "For GitHub Actions, add these repository secrets:"
 $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($jksPath))
-Write-Host "  ANDROID_SIGNING_KEYSTORE_BASE64 = (run: Get-Content $jksPath -AsByteStream | ForEach-Object { [Convert]::ToBase64String([Convert]::ToBase64String($_)) } — or simply: base64 $jksPath)"
+$b64Path = Join-Path $repoRoot "keystore-base64.txt"
+[System.IO.File]::WriteAllText($b64Path, $b64, [System.Text.UTF8Encoding]::new($false))
+Write-Host "  ANDROID_SIGNING_KEYSTORE_BASE64 = contents of keystore-base64.txt"
 Write-Host "  ANDROID_SIGNING_STORE_PASSWORD  = $StorePassword"
 Write-Host "  ANDROID_SIGNING_KEY_ALIAS       = $KeyAlias"
 Write-Host "  ANDROID_SIGNING_KEY_PASSWORD    = $KeyPassword"
