@@ -56,6 +56,16 @@ class PageCache(context: Context) {
             if (f.exists()) f.readBytes() else null
         }.getOrNull()
 
+    /** Deletes the cached copies (HTML page and/or binary resource) of a URL.
+     *  Returns true when anything was deleted. */
+    fun remove(url: String): Boolean {
+        val key = keyFor(url)
+        var removed = false
+        if (File(dir, key + ".html").delete()) removed = true
+        if (File(dir, key + ".bin").delete()) removed = true
+        return removed
+    }
+
     /** Best-effort cleanup if the cache grows too large. */
     suspend fun trimIfLarge(maxBytes: Long = 64L * 1024 * 1024) {
         val files = dir.listFiles() ?: return

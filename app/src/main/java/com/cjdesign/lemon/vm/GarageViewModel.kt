@@ -4,14 +4,37 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cjdesign.lemon.App
 import com.cjdesign.lemon.data.Vehicle
+import com.cjdesign.lemon.net.ManualCrawler
+import com.cjdesign.lemon.net.OfflineStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 import com.cjdesign.lemon.net.DirectoryItem
 
 class GarageViewModel : ViewModel() {
+
+    /** Progress of an in-progress "save offline" download for one vehicle. */
+    data class OfflineDownload(val pagesDone: Int, val currentPage: String)
+
+    private val _downloads = MutableStateFlow<Map<Long, OfflineDownload>>(emptyMap())
+    val downloads: StateFlow<Map<Long, OfflineDownload>> = _downloads.asStateFlow()
+
+    private val downloadJobs = mutableMapOf<Long, Job>()
+
+    /**
+     * Bumped whenever offline-cache state changes outside of an active
+     * download (e.g. removing a copy), so the Garage screen re-checks
+     * statuses. Without this the card would keep showing stale info.
+     */
+    private val _refreshTick = MutableStateFlow(0)
+    val refreshTick: StateFlow<Int> = _refreshTick.asStateFlow()
 
     /** One selectable option from the site (label shown to the user + site path). */
     data class SiteOption(val label: String, val sitePath: String)
@@ -90,6 +113,69 @@ class GarageViewModel : ViewModel() {
         viewModelScope.launch {
             App.database.vehicleDao().clearPrimary()
             App.database.vehicleDao().setPrimary(vehicle.id, true)
+        }
+    }
+
+    // --- Offline caching ("save for offline use") ---
+
+    /**
+     * Downloads the vehicle's whole manual (pages + diagram images) into the
+     * app's page cache, with progress updates. The Browse and WebView
+     * viewers already serve from that cache when the network is gone, so
+     * once this finishes the manual works fully offline.
+     */
+    fun cacheOffline(vehicle: Vehicle) {
+        val path = vehicle.manualPath ?: return
+        if (downloadJobs.containsKey(vehicle.id)) return
+        android.util.Log.d("LemonUI", "Garage: offline cache start id=${vehicle.id} path=$path")
+        val job = viewModelScope.launch {
+            _downloads.value = _downloads.value + (vehicle.id to OfflineDownload(0, path))
+            val result = runCatching {
+                ManualCrawler(App.client, App.siteParser).crawl(path) { progress ->
+                    _downloads.value = _downloads.value + (vehicle.id to OfflineDownload(progress.pagesDone, progress.currentPage))
+                }
+            }
+            result.fold(
+                onSuccess = {
+                    if (it.pagesCached > 0) {
+                        OfflineStore.save(App.instance, path, it.pagesCached, it.urls)
+                        // Keep the cache bounded; freshest files (this manual) survive.
+                        App.pageCache.trimIfLarge()
+                        android.util.Log.d("LemonUI", "Garage: offline cache done pages=${it.pagesCached} urls=${it.urls.size}")
+                    } else {
+                        // Nothing was fetched (e.g. offline): do NOT mark as cached.
+                        android.util.Log.w("LemonUI", "Garage: offline cache fetched nothing (network?)")
+                    }
+                },
+                onFailure = { e ->
+                    android.util.Log.e("LemonUI", "Garage: offline cache failed", e)
+                },
+            )
+            downloadJobs.remove(vehicle.id)
+            _downloads.value = _downloads.value - vehicle.id
+        }
+        downloadJobs[vehicle.id] = job
+    }
+
+    /** Stops an in-progress download; already-cached pages stay cached. */
+    fun cancelOffline(vehicleId: Long) {
+        downloadJobs.remove(vehicleId)?.cancel()
+        _downloads.value = _downloads.value - vehicleId
+    }
+
+    /** Which vehicles already have an offline copy, with page counts. */
+    suspend fun offlineStatuses(vehicles: List<Vehicle>): Map<Long, OfflineStore.Info> =
+        withContext(Dispatchers.IO) {
+            vehicles.mapNotNull { v ->
+                OfflineStore.status(App.instance, v.manualPath)?.let { v.id to it }
+            }.toMap()
+        }
+
+    /** Deletes the offline copy of a vehicle's manual (the vehicle stays). */
+    fun removeOffline(vehicle: Vehicle) {
+        viewModelScope.launch {
+            OfflineStore.remove(App.instance, vehicle.manualPath, App.pageCache)
+            _refreshTick.value += 1
         }
     }
 

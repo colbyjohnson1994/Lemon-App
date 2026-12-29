@@ -8,12 +8,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -29,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -49,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.cjdesign.lemon.data.Vehicle
+import com.cjdesign.lemon.net.OfflineStore
 import com.cjdesign.lemon.ui.Routes
 import com.cjdesign.lemon.ui.common.ConfirmDialog
 import com.cjdesign.lemon.ui.common.SiteDropdown
@@ -69,6 +75,16 @@ fun GarageRoute(navController: NavHostController) {
     var editing by remember { mutableStateOf<Vehicle?>(null) }       // null = dialog closed
     var isNew by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Vehicle?>(null) }
+    var removingOffline by remember { mutableStateOf<Vehicle?>(null) }
+
+    // Offline-cache state: in-progress downloads + which manuals are cached.
+    // Re-check statuses whenever downloads change too: finishing a download
+    // does NOT touch the vehicles table, so keying on `vehicles` alone would
+    // leave the card stuck on "Save for offline use".
+    val downloads by vm.downloads.collectAsState()
+    val refreshTick by vm.refreshTick.collectAsState()
+    var offlineStatuses by remember { mutableStateOf<Map<Long, OfflineStore.Info>>(emptyMap()) }
+    LaunchedEffect(vehicles, downloads, refreshTick) { offlineStatuses = vm.offlineStatuses(vehicles) }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Garage") }) },
@@ -102,9 +118,14 @@ fun GarageRoute(navController: NavHostController) {
                 items(vehicles) { vehicle ->
                     VehicleCard(
                         vehicle = vehicle,
+                        download = downloads[vehicle.id],
+                        offlineInfo = offlineStatuses[vehicle.id],
                         onEdit = { editing = vehicle; isNew = false },
                         onDelete = { deleting = vehicle },
                         onSetPrimary = { vm.setPrimary(vehicle) },
+                        onCacheOffline = { vm.cacheOffline(vehicle) },
+                        onCancelDownload = { vm.cancelOffline(vehicle.id) },
+                        onRemoveOffline = { removingOffline = vehicle },
                         onOpen = {
                             sessionVm.setManualContext(vehicle.manualPath, vehicle.id)
                             val path = vehicle.manualPath
@@ -146,14 +167,31 @@ fun GarageRoute(navController: NavHostController) {
             },
         )
     }
+
+    if (removingOffline != null) {
+        ConfirmDialog(
+            title = "Remove offline copy?",
+            message = "The downloaded pages for \"${removingOffline!!.make} ${removingOffline!!.year} ${removingOffline!!.model}\" will be deleted from this device. You can download them again at any time.",
+            onDismiss = { removingOffline = null },
+            onConfirm = {
+                vm.removeOffline(removingOffline!!)
+                removingOffline = null
+            },
+        )
+    }
 }
 
 @Composable
 private fun VehicleCard(
     vehicle: Vehicle,
+    download: GarageViewModel.OfflineDownload?,
+    offlineInfo: OfflineStore.Info?,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onSetPrimary: () -> Unit,
+    onCacheOffline: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onRemoveOffline: () -> Unit,
     onOpen: () -> Unit,
 ) {
     Card(onClick = onOpen) {
@@ -180,6 +218,50 @@ private fun VehicleCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary,
                 )
+            } else {
+                // Offline availability row: downloading / cached / offer to cache.
+                when {
+                    download != null -> {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            LinearProgressIndicator()
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(
+                                    "Caching manual for offline use… ${download.pagesDone} pages",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = onCancelDownload) { Text("Cancel") }
+                            }
+                        }
+                    }
+                    offlineInfo != null -> {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Icon(
+                                Icons.Filled.CloudDone,
+                                contentDescription = "Offline copy saved",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                "Offline ready (${offlineInfo.pages} pages)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = onRemoveOffline) {
+                                Icon(Icons.Filled.DeleteSweep, contentDescription = "Remove offline copy")
+                            }
+                        }
+                    }
+                    else -> {
+                        TextButton(onClick = onCacheOffline, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Filled.SaveAlt, contentDescription = null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Save for offline use")
+                        }
+                    }
+                }
             }
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                 if (!vehicle.isPrimary) {
