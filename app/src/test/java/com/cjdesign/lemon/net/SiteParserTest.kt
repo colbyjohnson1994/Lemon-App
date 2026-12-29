@@ -2,6 +2,7 @@ package com.cjdesign.lemon.net
 
 import com.cjdesign.lemon.vm.GarageViewModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,6 +79,28 @@ class SiteParserTest {
         val fourWd = models.first { it.label == "Canyon 4WD" }
         assertEquals("GMC/2005/Canyon%202WD%20L4-2.8L%20VIN%208", twoWd.engines.first().sitePath)
         assertEquals("GMC/2005/Canyon%204WD%20L4-2.8L%20VIN%208", fourWd.engines.first().sitePath)
+    }
+
+    @Test
+    fun `directory pages are classified as directories`() {
+        val parsed = parser.parseDirectory(loadFixture("gmc2005-year.html"), "https://example.test/GMC/2005/")
+        assertTrue(parsed.isDirectory)
+    }
+
+    @Test
+    fun `content page with cross-reference links is not a directory`() {
+        // Real capture: the GMC Canyon "Cruise Control" electrical diagram page.
+        // It has breadcrumb links and one diagram image but NO list structure.
+        // The old "has items -> directory" rule misrouted it into the text-only
+        // tree view and the diagram image was lost ("nothing shown, just text").
+        val html = loadFixture("content-page-cruise-control.html")
+        val parsed = parser.parseDirectory(
+            html,
+            "https://example.test/GMC/2005/Canyon%202WD%20L4-2.8L%20VIN%208/Repair%20and%20Diagnosis/Diagrams/Electrical%20Diagrams/Cruise%20Control/",
+        )
+        assertFalse(parsed.isDirectory)
+        // The page really does carry its diagram — the WebView must show it.
+        assertTrue(html.contains("oxe-image"))
     }
 
     @Test

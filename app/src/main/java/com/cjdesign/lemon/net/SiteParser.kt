@@ -148,7 +148,19 @@ class SiteParser {
         walk(main, null)
         val tree = buildTree(main, null)
 
-        return ParsedDirectory(sitePath, heading, intro, breadcrumb, items, tree)
+        // Structural classification: the site generates directory listings as
+        // <ul><li><a ...>> trees, while content pages (procedures, diagrams)
+        // are prose/images with only occasional cross-reference links. A page
+        // is a directory only when its main content actually contains list
+        // items carrying navigable anchors — NOT merely because it has links.
+        // Without this, a diagram page with one "Locations" cross-reference
+        // was rendered as a text-only tree and its image was lost.
+        val hasDirectoryStructure = main.select("ul").isNotEmpty() &&
+            main.select("li").any { li ->
+                li.children().any { it.tagName() == "a" && (it.attr("href").isNotEmpty() || it.attr("name").isNotEmpty()) }
+            }
+
+        return ParsedDirectory(sitePath, heading, intro, breadcrumb, items, tree, isDirectory = hasDirectoryStructure)
     }
 
     private fun parseBreadcrumb(doc: org.jsoup.nodes.Document): List<BreadcrumbPart> {

@@ -118,6 +118,9 @@ class LemonClient(
 
     /** Fetch raw HTML of any page (content pages included). */
     suspend fun fetchPageHtml(sitePath: String): String = fetchCached(PathUtils.toUrl(baseUrlProvider(), sitePath))
+
+    /** Absolute URL for a site path on the currently configured instance. */
+    fun urlFor(sitePath: String): String = PathUtils.toUrl(baseUrlProvider(), sitePath)
 }
 
 /** Result of parsing a site directory page. */
@@ -160,6 +163,12 @@ data class ParsedDirectory(
     val items: List<DirectoryItem>,
     /** Nested tree of the page (headers, folders and leaves), for the tree UI. */
     val tree: List<DirectoryNode> = emptyList(),
-) {
-    val isDirectory: Boolean get() = items.isNotEmpty()
-}
+    /**
+     * True when the page is a directory listing (has <ul> list structure with
+     * navigable links) rather than a content page. Content pages — procedures,
+     * diagram pages — are rendered by the WebView even when they contain a
+     * few cross-reference links; treating those as directories was the cause
+     * of "diagrams show only text".
+     */
+    val isDirectory: Boolean = items.isNotEmpty(),
+)
