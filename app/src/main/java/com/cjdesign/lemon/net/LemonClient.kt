@@ -106,6 +106,8 @@ data class DirectoryItem(
     val isFolder: Boolean,
     /** True for non-clickable section headers (site headings, model group labels). */
     val isHeader: Boolean = false,
+    /** Model folder this item belongs to (e.g. "Canyon 2WD"), null for standalone pages. */
+    val group: String? = null,
 )
 
 data class ParsedDirectory(

@@ -12,10 +12,12 @@ car service manuals at [lemon.cjdesign.page](https://lemon.cjdesign.page/)
   empty states are handled; pages you've visited are cached on disk so they
   keep working offline (HTML, CSS, icons are served from cache by the WebView).
 - **Garage** — save your vehicles (make, year, model/trim, engine notes, VIN
-  notes), mark a primary vehicle, edit or remove them. Make, year and model
-  are **dropdowns populated live from your LEMON instance** (no typing), and
-  each selection stores the exact site path, so the Garage card opens that
-  vehicle's manual in one tap.
+  notes), mark a primary vehicle, edit or remove them. Make, year, model and
+  engine/trim are **dropdowns populated live from your LEMON instance** (no
+  typing): year pages list models as groups with engine variants inside, and
+  the selection mirrors that structure (pick the model, then its engine) so
+  every choice says exactly what it selects. Each selection stores the exact
+  site path, so the Garage card opens that vehicle's manual in one tap.
 - **Bookmarks** — bookmark any page or section (wiring diagram, brake
   procedure, DTC list, …) with an optional label, note and vehicle
   association. A dedicated Bookmarks tab lets you filter by vehicle, search,

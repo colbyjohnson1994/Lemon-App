@@ -1,7 +1,8 @@
-﻿## LEMON Manuals v1.1.0
+﻿## LEMON Manuals v1.2.0
 
 ### Changes
 
+- feat: GitHub Releases auto-update, fix CI signing (3c38afa)
 - feat: dropdown vehicle selection and configurable LEMON instance (1c54bc1)
 - docs: update README with release script, site parsing notes, test results (fdbb504)
 - chore: make gradlew executable for Linux CI (6848c5a)
@@ -12,5 +13,5 @@
 - Initial commit (f36276d)
 
 ### Assets
-- LEMON-Manuals-v1.1.0.apk - installable release APK (signed)
-- LEMON-Manuals-v1.1.0.aab - Android App Bundle for Play Store uploads
+- LEMON-Manuals-v1.2.0.apk - installable release APK (signed)
+- LEMON-Manuals-v1.2.0.aab - Android App Bundle for Play Store uploads

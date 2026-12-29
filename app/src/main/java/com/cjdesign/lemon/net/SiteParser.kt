@@ -60,15 +60,13 @@ class SiteParser {
                     "li" -> {
                         // A list item that opens with a bare label anchor is a
                         // model folder: everything nested under it belongs to
-                        // that model, so prefix nested link titles with it.
+                        // that model. Nested lists inherit the label, so engine
+                        // links keep their model context ("Canyon 2WD L4-2.8L").
                         val labelA = child.children().firstOrNull {
                             it.tagName() == "a" && it.attr("href").isEmpty() && it.attr("name").isEmpty()
                         }
-                        if (labelA != null) {
-                            walk(child, labelA.text().ifEmpty { null })
-                        } else {
-                            walk(child, null)
-                        }
+                        val nextLabel = if (labelA != null) labelA.text().ifEmpty { null } else bareLabel
+                        walk(child, nextLabel)
                     }
                     "a" -> {
                         val href = child.attr("href")
@@ -78,7 +76,7 @@ class SiteParser {
                             val title = if (bareLabel != null) "$bareLabel $rawTitle" else rawTitle
                             val icon = child.selectFirst("img")?.attr("src")?.ifEmpty { null }
                             val section = headerSection ?: folderSection
-                            items.add(DirectoryItem(title, hrefToSitePath(href, url), icon, section, isFolder = false))
+                            items.add(DirectoryItem(title, hrefToSitePath(href, url), icon, section, isFolder = false, group = bareLabel))
                         } else if (name.isNotEmpty()) {
                             // Virtual "split tree" folder: not a page, but it
                             // groups the links nested under it.

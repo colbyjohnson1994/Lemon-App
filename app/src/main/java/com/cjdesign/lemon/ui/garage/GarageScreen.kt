@@ -203,7 +203,8 @@ private fun VehicleEditorDialog(
 ) {
     var makeSelection by remember { mutableStateOf<GarageViewModel.SiteOption?>(null) }
     var yearSelection by remember { mutableStateOf<GarageViewModel.SiteOption?>(null) }
-    var modelSelection by remember { mutableStateOf<GarageViewModel.SiteOption?>(null) }
+    var modelSelection by remember { mutableStateOf<GarageViewModel.ModelChoice?>(null) }
+    var engineSelection by remember { mutableStateOf<GarageViewModel.EngineChoice?>(null) }
     var engineNote by remember { mutableStateOf(vehicle.engineNote ?: "") }
     var notes by remember { mutableStateOf(vehicle.notes ?: "") }
     var isPrimary by remember { mutableStateOf(vehicle.isPrimary) }
@@ -215,7 +216,7 @@ private fun VehicleEditorDialog(
     var years by remember { mutableStateOf<List<GarageViewModel.SiteOption>>(emptyList()) }
     var yearsLoading by remember { mutableStateOf(false) }
     var yearsError by remember { mutableStateOf<String?>(null) }
-    var models by remember { mutableStateOf<List<GarageViewModel.SiteOption>>(emptyList()) }
+    var models by remember { mutableStateOf<List<GarageViewModel.ModelChoice>>(emptyList()) }
     var modelsLoading by remember { mutableStateOf(false) }
     var modelsError by remember { mutableStateOf<String?>(null) }
 
@@ -233,25 +234,59 @@ private fun VehicleEditorDialog(
         }
     }
 
-    LaunchedEffect(Unit) { loadMakes() }
-
-    LaunchedEffect(makeLabel) {
-        if (makeLabel.isNotBlank()) {
-            yearsLoading = true; yearsError = null; years = emptyList(); modelSelection = null; models = emptyList()
+    fun loadYears() {
+        yearsLoading = true; yearsError = null; years = emptyList()
+        scope.launch {
             runCatching { vm.fetchYears(makeLabel) }
                 .onSuccess { years = it; yearsLoading = false }
                 .onFailure { yearsError = it.message ?: "Could not load years"; yearsLoading = false }
         }
     }
 
-    LaunchedEffect(makeLabel, yearLabel) {
-        if (makeLabel.isNotBlank() && yearLabel.isNotBlank()) {
-            modelsLoading = true; modelsError = null; models = emptyList()
+    fun loadModels() {
+        modelsLoading = true; modelsError = null; models = emptyList()
+        modelSelection = null; engineSelection = null
+        scope.launch {
             runCatching { vm.fetchModels(makeLabel, yearLabel) }
-                .onSuccess { models = it; modelsLoading = false }
+                .onSuccess {
+                    models = it; modelsLoading = false
+                    // Preselect the saved vehicle's model/engine: exact label
+                    // match, or a "Model Engine" full-name match (how saved
+                    // vehicles with engines store their model).
+                    if (vehicle.model.isNotBlank()) {
+                        val exact = models.firstOrNull { it.label == vehicle.model }
+                        if (exact != null) {
+                            modelSelection = exact
+                            engineSelection = exact.engines.firstOrNull { it.label == vehicle.model.removePrefix("${exact.label} ") }
+                        } else {
+                            val prefix = models.firstOrNull { vehicle.model.startsWith("${it.label} ") }
+                            if (prefix != null) {
+                                modelSelection = prefix
+                                engineSelection = prefix.engines.firstOrNull { vehicle.model == "${prefix.label} ${it.label}" }
+                            }
+                        }
+                    }
+                }
                 .onFailure { modelsError = it.message ?: "Could not load models"; modelsLoading = false }
         }
     }
+
+    LaunchedEffect(Unit) { loadMakes() }
+
+    LaunchedEffect(makeLabel) {
+        if (makeLabel.isNotBlank()) {
+            loadYears()
+            modelSelection = null; engineSelection = null; models = emptyList()
+        }
+    }
+
+    LaunchedEffect(makeLabel, yearLabel) {
+        if (makeLabel.isNotBlank() && yearLabel.isNotBlank()) loadModels()
+    }
+
+    val selectedModel = modelSelection
+    val engineOptions = selectedModel?.engines ?: emptyList()
+    val needsEngine = selectedModel != null && selectedModel.engines.isNotEmpty() && engineSelection == null
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -264,32 +299,50 @@ private fun VehicleEditorDialog(
                 SiteDropdown(
                     label = "Make",
                     currentLabel = makeLabel.ifBlank { null },
-                    options = makes,
+                    options = makes.map { it.label },
                     loading = makesLoading,
                     error = makesError,
-                    onSelect = { makeSelection = it },
+                    onSelect = { label -> makeSelection = makes.firstOrNull { it.label == label } },
                     onRetry = { loadMakes() },
                 )
                 SiteDropdown(
                     label = "Year",
                     currentLabel = yearLabel.ifBlank { null },
-                    options = years,
+                    options = years.map { it.label },
                     loading = yearsLoading && makeLabel.isNotBlank(),
                     error = yearsError,
-                    onSelect = { yearSelection = it },
-                    onRetry = { yearsLoading = true; yearsError = null; scope.launch { runCatching { vm.fetchYears(makeLabel) }.onSuccess { years = it; yearsLoading = false }.onFailure { yearsError = it.message; yearsLoading = false } } },
+                    onSelect = { label ->
+                        yearSelection = years.firstOrNull { it.label == label }
+                        modelSelection = null; engineSelection = null; models = emptyList()
+                    },
+                    onRetry = { loadYears() },
                     enabled = makeLabel.isNotBlank(),
                 )
                 SiteDropdown(
                     label = "Model",
                     currentLabel = modelLabel.ifBlank { null },
-                    options = models,
+                    options = models.map { it.label },
                     loading = modelsLoading && yearLabel.isNotBlank(),
                     error = modelsError,
-                    onSelect = { modelSelection = it },
-                    onRetry = { modelsLoading = true; modelsError = null; scope.launch { runCatching { vm.fetchModels(makeLabel, yearLabel) }.onSuccess { models = it; modelsLoading = false }.onFailure { modelsError = it.message; modelsLoading = false } } },
+                    onSelect = { label ->
+                        modelSelection = models.firstOrNull { it.label == label }
+                        engineSelection = null
+                    },
+                    onRetry = { loadModels() },
                     enabled = yearLabel.isNotBlank(),
                 )
+                if (engineOptions.isNotEmpty()) {
+                    SiteDropdown(
+                        label = "Engine / trim",
+                        currentLabel = engineSelection?.label ?: vehicle.model.removePrefix("${selectedModel?.label ?: ""} ").ifBlank { null },
+                        options = engineOptions.map { it.label },
+                        loading = false,
+                        error = null,
+                        onSelect = { label -> engineSelection = engineOptions.firstOrNull { it.label == label } },
+                        onRetry = { },
+                        enabled = true,
+                    )
+                }
                 OutlinedTextField(value = engineNote, onValueChange = { engineNote = it }, label = { Text("Engine / trim notes (optional)") })
                 OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes, VIN (optional)") })
                 Row {
@@ -303,11 +356,23 @@ private fun VehicleEditorDialog(
                 onClick = {
                     val make = makeSelection?.label ?: vehicle.make
                     val year = yearSelection?.label ?: vehicle.year
-                    val model = modelSelection?.label ?: vehicle.model
+                    // Store model + engine as the full name so the garage card
+                    // and re-editing preselect work without ambiguity.
+                    val model = when {
+                        modelSelection != null && engineSelection != null -> "${modelSelection!!.label} ${engineSelection!!.label}"
+                        else -> modelSelection?.label ?: vehicle.model
+                    }
                     // A dropdown selection knows its exact site path; legacy
                     // free-text values keep whatever path was resolved before.
-                    val manualPath = modelSelection?.sitePath
-                        ?: (if (isNew) null else vehicle.manualPath)
+                    val manualPath = run {
+                        val m = modelSelection
+                        val e = engineSelection
+                        when {
+                            m != null && e != null -> e.sitePath
+                            m != null && m.engines.isEmpty() -> m.sitePath
+                            else -> if (isNew) null else vehicle.manualPath
+                        }
+                    }
                     onSave(
                         vehicle.copy(
                             make = make.trim(),
@@ -320,7 +385,8 @@ private fun VehicleEditorDialog(
                         )
                     )
                 },
-                enabled = makeLabel.isNotBlank() && yearLabel.isNotBlank() && modelLabel.isNotBlank(),
+                enabled = makeLabel.isNotBlank() && yearLabel.isNotBlank() &&
+                    modelLabel.isNotBlank() && !needsEngine,
             ) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
@@ -329,17 +395,17 @@ private fun VehicleEditorDialog(
 
 /**
  * A Material dropdown populated from live site data, with loading and
- * error/retry states. Replaces manual typing for make/year/model.
+ * error/retry states. Replaces manual typing for make/year/model/engine.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SiteDropdown(
     label: String,
     currentLabel: String?,
-    options: List<GarageViewModel.SiteOption>,
+    options: List<String>,
     loading: Boolean,
     error: String?,
-    onSelect: (GarageViewModel.SiteOption) -> Unit,
+    onSelect: (String) -> Unit,
     onRetry: () -> Unit,
     enabled: Boolean = true,
 ) {
@@ -372,7 +438,7 @@ private fun SiteDropdown(
                 )
                 else -> options.forEach { option ->
                     DropdownMenuItem(
-                        text = { Text(option.label) },
+                        text = { Text(option) },
                         onClick = { onSelect(option); expanded = false },
                     )
                 }

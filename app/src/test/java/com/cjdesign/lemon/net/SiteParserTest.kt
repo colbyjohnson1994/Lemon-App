@@ -1,0 +1,82 @@
+package com.cjdesign.lemon.net
+
+import com.cjdesign.lemon.vm.GarageViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Regression tests for the model/submodel ambiguity bug: year pages list
+ * models as folders with engine variants nested inside. The parser must keep
+ * the model context on every engine link, and the Garage mapping must turn
+ * that into model -> engine choices instead of a flat engine pile.
+ *
+ * Fixtures are real pages captured from a stock-structure LEMON instance.
+ */
+class SiteParserTest {
+
+    private val parser = SiteParser()
+
+    private fun loadFixture(name: String): String =
+        javaClass.getResourceAsStream("/$name")!!.reader().readText()
+
+    @Test
+    fun `year page keeps model context on engine links`() {
+        val html = loadFixture("gmc2005-year.html")
+        val parsed = parser.parseDirectory(html, "https://example.test/GMC/2005/")
+
+        // Database heading becomes a visible section header.
+        assertTrue(parsed.items.any { it.isHeader && it.title == "Database: CHARM" })
+
+        // Engine links carry their model name in the title AND in `group`.
+        // Site paths keep the site's URL encoding (%20), as navigation uses.
+        val canyon = parsed.items.first { it.title == "Canyon 2WD L4-2.8L VIN 8" }
+        assertEquals("Canyon 2WD", canyon.group)
+        assertEquals("GMC/2005/Canyon%202WD%20L4-2.8L%20VIN%208", canyon.sitePath)
+
+        // The same engine under a different model must NOT collapse into it.
+        val canyon4wd = parsed.items.first { it.title == "Canyon 4WD L4-2.8L VIN 8" }
+        assertEquals("Canyon 4WD", canyon4wd.group)
+
+        // Single-page models stay standalone (no folder label).
+        val jimmy = parsed.items.first { it.title == "Jimmy (CANADA) V6-4.3L VIN X" }
+        assertNull(jimmy.group)
+    }
+
+    @Test
+    fun `models become choices with engines as children`() {
+        val html = loadFixture("gmc2005-year.html")
+        val parsed = parser.parseDirectory(html, "https://example.test/GMC/2005/")
+        val items = parsed.items.filter { !it.isHeader && it.sitePath.isNotEmpty() }
+        val models = GarageViewModel.buildModelChoices(items)
+
+        // Models, not engines, lead the list.
+        assertEquals("Canyon 2WD", models.first().label)
+        val canyon = models.first { it.label == "Canyon 2WD" }
+        // Folder models have no page of their own until an engine is picked.
+        assertNull(canyon.sitePath)
+        assertEquals(listOf("L4-2.8L VIN 8", "L5-3.5L VIN 6"), canyon.engines.map { it.label })
+        assertEquals("GMC/2005/Canyon%202WD%20L4-2.8L%20VIN%208", canyon.engines.first().sitePath)
+
+        // Standalone models are their own manual root.
+        val jimmy = models.first { it.label == "Jimmy (CANADA) V6-4.3L VIN X" }
+        assertEquals("GMC/2005/Jimmy%20%28CANADA%29%20V6-4.3L%20VIN%20X", jimmy.sitePath)
+        assertTrue(jimmy.engines.isEmpty())
+    }
+
+    @Test
+    fun `duplicate engine titles across models stay separate`() {
+        val html = loadFixture("gmc2005-year.html")
+        val parsed = parser.parseDirectory(html, "https://example.test/GMC/2005/")
+        val items = parsed.items.filter { !it.isHeader && it.sitePath.isNotEmpty() }
+        val models = GarageViewModel.buildModelChoices(items)
+
+        // "L4-2.8L VIN 8" exists under both Canyon 2WD and Canyon 4WD; each
+        // model keeps its own copy with the right path.
+        val twoWd = models.first { it.label == "Canyon 2WD" }
+        val fourWd = models.first { it.label == "Canyon 4WD" }
+        assertEquals("GMC/2005/Canyon%202WD%20L4-2.8L%20VIN%208", twoWd.engines.first().sitePath)
+        assertEquals("GMC/2005/Canyon%204WD%20L4-2.8L%20VIN%208", fourWd.engines.first().sitePath)
+    }
+}
