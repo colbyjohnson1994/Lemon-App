@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
@@ -36,6 +36,7 @@ import androidx.navigation.NavHostController
 import com.cjdesign.lemon.App
 import com.cjdesign.lemon.ui.common.BookmarkDialog
 import com.cjdesign.lemon.ui.common.saveBookmark
+import com.cjdesign.lemon.ui.goBrowseHome
 import com.cjdesign.lemon.ui.theme.ThemePickerDialog
 import com.cjdesign.lemon.util.PathUtils
 import com.cjdesign.lemon.vm.SessionViewModel
@@ -50,7 +51,9 @@ import java.net.URL
  * - Serves every subresource from the on-disk cache when available, so
  *   previously visited pages keep working offline (css, icons, text).
  * - Shows a progress bar while the page loads.
- * - Toolbar provides in-page back, theme switching, bookmarking and closing.
+ * - Toolbar: back (always returns to the folder the user came from —
+ *   walking the WebView's history instead trapped users in the site's
+ *   link tree), home (manual index), theme switching, bookmarking.
  */
 @Composable
 fun ManualRoute(
@@ -87,23 +90,25 @@ fun ManualRoute(
         topBar = {
             TopAppBar(
                 title = { Text(PathUtils.segmentLabel(decodedPath.substringAfterLast('/')).ifBlank { "Manual" }) },
+                navigationIcon = {
+                    // Back always returns to the folder the user came from.
+                    // (The old in-page WebView history walk trapped users:
+                    // every link followed inside the page added a history
+                    // entry, so "back" could take many presses and never
+                    // landed on the subdirectory they started from.)
+                    IconButton(onClick = { navController.navigateUp() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to the folder you came from")
+                    }
+                },
                 actions = {
-                    IconButton(
-                        onClick = {
-                            val wv = webViewRef
-                            if (wv != null && wv.canGoBack()) wv.goBack()
-                        },
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back in page")
+                    IconButton(onClick = { goBrowseHome(navController) }) {
+                        Icon(Icons.Filled.Home, contentDescription = "Manual index")
                     }
                     IconButton(onClick = { showThemeDialog = true }) {
                         Icon(Icons.Filled.Palette, contentDescription = "Theme")
                     }
                     IconButton(onClick = { showBookmarkDialog = true }) {
                         Icon(Icons.Filled.BookmarkAdd, contentDescription = "Bookmark this page")
-                    }
-                    IconButton(onClick = { navController.navigateUp() }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close viewer")
                     }
                 },
             )

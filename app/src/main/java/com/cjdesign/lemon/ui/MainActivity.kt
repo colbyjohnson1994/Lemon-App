@@ -53,33 +53,31 @@ private fun AppShell() {
         UpdateDialog(manager = App.updateManager, info = info, onDismiss = { updateDismissed = true })
     }
 
-    // The bottom bar stays available everywhere — including inside the
-    // WebView manual viewer — so any tab (Garage, Bookmarks, …) is one tap
-    // away without backing out of the browse stack first.
-    val showBottomBar = currentRoute in setOf(
-        Routes.BROWSE, Routes.GARAGE, Routes.BOOKMARKS, Routes.SEARCH,
-    ) || currentRoute?.startsWith("browse/") == true ||
-        currentRoute?.startsWith("manual/") == true
-
+    // The bottom bar stays available on every screen — including inside the
+    // WebView manual viewer and Settings — so any tab (Garage, Bookmarks, …)
+    // is one tap away without backing out of the current stack first.
     Scaffold(
         bottomBar = {
-            if (showBottomBar) {
-                NavigationBar {
-                    topLevelTabs.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentRoute == tab.route ||
-                                currentRoute?.startsWith("${tab.route}/") == true,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) },
-                        )
-                    }
+            NavigationBar {
+                topLevelTabs.forEach { tab ->
+                    NavigationBarItem(
+                        selected = currentRoute == tab.route ||
+                            currentRoute?.startsWith("${tab.route}/") == true,
+                        onClick = {
+                            // Deterministic: always land on the tab's root
+                            // screen. Popping without save/restore avoids
+                            // stale deep states being resurrected — the old
+                            // saveState/restoreState dance could land the user
+                            // on an unexpected screen ("tab doesn't take me
+                            // back").
+                            navController.navigate(tab.route) {
+                                popUpTo(navController.graph.startDestinationId)
+                                launchSingleTop = true
+                            }
+                        },
+                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                        label = { Text(tab.label) },
+                    )
                 }
             }
         },

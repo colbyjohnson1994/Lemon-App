@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Palette
@@ -46,6 +47,7 @@ import androidx.navigation.NavHostController
 import com.cjdesign.lemon.net.DirectoryNode
 import com.cjdesign.lemon.net.ParsedDirectory
 import com.cjdesign.lemon.ui.Routes
+import com.cjdesign.lemon.ui.goBrowseHome
 import com.cjdesign.lemon.ui.common.BookmarkDialog
 import com.cjdesign.lemon.ui.common.SiteDropdown
 import com.cjdesign.lemon.ui.common.saveBookmark
@@ -76,6 +78,11 @@ fun BrowseRoute(
             TopAppBar(
                 title = { Text(headingFor(state)) },
                 actions = {
+                    // One tap back to the manual index (browse home), however
+                    // deep the folder stack is.
+                    IconButton(onClick = { goBrowseHome(navController) }) {
+                        Icon(Icons.Filled.Home, contentDescription = "Browse home")
+                    }
                     IconButton(onClick = { showThemeDialog = true }) {
                         Icon(Icons.Filled.Palette, contentDescription = "Theme")
                     }
@@ -129,7 +136,16 @@ fun BrowseRoute(
                     if (dir.items.none { !it.isHeader } && decodedPath.isNotEmpty()) {
                         android.util.Log.d("LemonUI", "Browse leaf handoff -> manual $decodedPath")
                         // Leaf content page: hand off to the WebView viewer.
+                        // Drop this transient browse entry first, so the
+                        // viewer's back button returns to the folder the user
+                        // actually came from instead of this dead-end page
+                        // (which used to take extra swipes to get past).
+                        // (popUpTo(NavDestination) is NOT usable here — it
+                        // crashes at build time in this Navigation version.)
                         LaunchedEffect(decodedPath) {
+                            if (navController.currentBackStackEntry?.destination?.route == Routes.BROWSE_PATH) {
+                                navController.popBackStack()
+                            }
                             navController.navigate(Routes.manualPath(PathUtils.encodeForNav(decodedPath)))
                         }
                         CircularProgressIndicator()

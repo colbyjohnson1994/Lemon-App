@@ -64,6 +64,21 @@ fun LemonNavHost(navController: NavHostController, startDestination: String = Ro
     }
 }
 
+/**
+ * One-tap "home": pop back to the browse root (the manual index), however
+ * deep the folder stack is. Falls back to a fresh navigation when the root
+ * entry is not in the back stack (e.g. the app was launched straight into a
+ * deep link).
+ */
+fun goBrowseHome(navController: NavHostController) {
+    if (!navController.popBackStack(Routes.BROWSE, inclusive = false)) {
+        navController.navigate(Routes.BROWSE) {
+            popUpTo(Routes.BROWSE) { inclusive = false }
+            launchSingleTop = true
+        }
+    }
+}
+
 data class TopLevelTab(val route: String, val icon: ImageVector, val label: String)
 
 val topLevelTabs = listOf(
