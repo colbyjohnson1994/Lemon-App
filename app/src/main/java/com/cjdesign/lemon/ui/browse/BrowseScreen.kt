@@ -453,6 +453,7 @@ private fun SelectorRow(
             options = models.map { it.label },
             loading = modelsLoading && yearLabel != null,
             error = modelsError,
+            sections = models.map { it.database },
             onSelect = { label ->
                 val choice = models.firstOrNull { it.label == label }
                 if (choice != null) {

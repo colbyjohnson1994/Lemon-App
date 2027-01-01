@@ -51,6 +51,8 @@ class GarageViewModel : ViewModel() {
         /** Site path of the model's own page; null when engines must be picked. */
         val sitePath: String?,
         val engines: List<EngineChoice>,
+        /** Source database section on the year page: "CHARM" or "LEMON" (null when unknown). */
+        val database: String? = null,
     )
 
     val vehicles: StateFlow<List<Vehicle>> =
@@ -191,17 +193,30 @@ class GarageViewModel : ViewModel() {
             // LinkedHashMap keeps first-appearance (page) order.
             val byLabel = LinkedHashMap<String, ModelChoice>()
             for (item in items) {
+                val database = item.databaseName()
                 val group = item.group
                 if (group != null) {
-                    val choice = byLabel.getOrPut(group) { ModelChoice(group, null, emptyList()) }
+                    val choice = byLabel.getOrPut(group) { ModelChoice(group, null, emptyList(), database) }
                     val engineLabel = item.title.removePrefix("$group ")
                     byLabel[group] = choice.copy(engines = choice.engines + EngineChoice(engineLabel, item.sitePath))
                 } else {
                     // Standalone page: model and engine are one (its title is the full name).
-                    byLabel.getOrPut(item.title) { ModelChoice(item.title, item.sitePath, emptyList()) }
+                    byLabel.getOrPut(item.title) { ModelChoice(item.title, item.sitePath, emptyList(), database) }
                 }
             }
-            return byLabel.values.toList()
+            // Group by database (CHARM before LEMON), alphabetical within each.
+            return byLabel.values.sortedWith(compareBy({ databaseRank(it.database) }, { it.label }))
+        }
+
+        /** "Database: CHARM" section headings become "CHARM"; anything else passes through. */
+        fun DirectoryItem.databaseName(): String? =
+            section?.removePrefix("Database:")?.trim()?.ifEmpty { null }
+
+        /** CHARM first, then LEMON, then unknown/none — stable grouping for dropdowns. */
+        fun databaseRank(database: String?): Int = when (database?.uppercase()) {
+            "CHARM" -> 0
+            "LEMON" -> 1
+            else -> 2
         }
     }
 }

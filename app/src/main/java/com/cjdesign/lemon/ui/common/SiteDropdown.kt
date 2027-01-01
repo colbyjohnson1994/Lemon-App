@@ -40,6 +40,12 @@ fun SiteDropdown(
     onSelect: (String) -> Unit,
     onRetry: () -> Unit,
     enabled: Boolean = true,
+    /**
+     * Optional per-option group headers (e.g. "CHARM" / "LEMON"), parallel to
+     * [options]. A non-null value that differs from the previous option's
+     * renders a small section header row above it.
+     */
+    sections: List<String?> = emptyList(),
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -68,7 +74,17 @@ fun SiteDropdown(
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(12.dp),
                 )
-                else -> options.forEach { option ->
+                else -> options.forEachIndexed { index, option ->
+                    val section = sections.getOrNull(index)
+                    val previous = if (index > 0) sections.getOrNull(index - 1) else null
+                    if (section != null && section != previous) {
+                        Text(
+                            section,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(option) },
                         onClick = { onSelect(option); expanded = false },

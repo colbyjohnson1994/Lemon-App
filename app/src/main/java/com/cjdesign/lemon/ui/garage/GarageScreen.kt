@@ -31,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -224,6 +225,21 @@ private fun VehicleCard(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
+                // Which database the manual comes from (CHARM vs LEMON).
+                vehicle.database?.let { db ->
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.padding(end = 8.dp),
+                    ) {
+                        Text(
+                            db,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
                 if (isSelected) {
                     Text(
                         "Selected",
@@ -441,6 +457,7 @@ private fun VehicleEditorDialog(
                     options = models.map { it.label },
                     loading = modelsLoading && yearLabel.isNotBlank(),
                     error = modelsError,
+                    sections = models.map { it.database },
                     onSelect = { label ->
                         modelSelection = models.firstOrNull { it.label == label }
                         engineSelection = null
@@ -496,6 +513,8 @@ private fun VehicleEditorDialog(
                             year = year.trim(),
                             model = model.trim(),
                             manualPath = manualPath,
+                            // Remember which database the picked model came from.
+                            database = modelSelection?.database ?: vehicle.database,
                             engineNote = engineNote.trim().ifBlank { null },
                             notes = notes.trim().ifBlank { null },
                             isPrimary = isPrimary,

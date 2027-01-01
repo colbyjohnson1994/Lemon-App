@@ -82,6 +82,34 @@ class SiteParserTest {
     }
 
     @Test
+    fun `models carry their database and sort CHARM before LEMON`() {
+        val html = loadFixture("gmc2005-year.html")
+        val parsed = parser.parseDirectory(html, "https://example.test/GMC/2005/")
+        val items = parsed.items.filter { !it.isHeader && it.sitePath.isNotEmpty() }
+        val models = GarageViewModel.buildModelChoices(items)
+
+        // Every model knows which database section it came from.
+        assertTrue(models.all { it.database == "CHARM" || it.database == "LEMON" })
+
+        // CHARM models lead the list, LEMON follows — even though the page's
+        // first LEMON model ("Cab & Chassis Sierra") would otherwise sort
+        // alphabetically before several CHARM models.
+        val firstLemon = models.indexOfFirst { it.database == "LEMON" }
+        assertTrue(firstLemon > 0)
+        assertTrue(models.take(firstLemon).all { it.database == "CHARM" })
+
+        // Alphabetical within each database group.
+        val charmLabels = models.filter { it.database == "CHARM" }.map { it.label }
+        assertEquals(charmLabels.sorted(), charmLabels)
+        val lemonLabels = models.filter { it.database == "LEMON" }.map { it.label }
+        assertEquals(lemonLabels.sorted(), lemonLabels)
+
+        // Spot-check: the fixture's LEMON-only models are tagged LEMON.
+        assertEquals("LEMON", models.first { it.label == "Yukon XL" }.database)
+        assertEquals("CHARM", models.first { it.label == "Canyon 2WD" }.database)
+    }
+
+    @Test
     fun `directory pages are classified as directories`() {
         val parsed = parser.parseDirectory(loadFixture("gmc2005-year.html"), "https://example.test/GMC/2005/")
         assertTrue(parsed.isDirectory)

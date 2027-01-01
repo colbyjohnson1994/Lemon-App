@@ -11,6 +11,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import android.content.Context
 import kotlinx.coroutines.flow.Flow
 
@@ -26,6 +28,8 @@ data class Vehicle(
     val notes: String? = null,
     /** Site path of this vehicle's manual, resolved when the vehicle was saved, e.g. "Honda/2005/Accord DX, Standard". */
     val manualPath: String? = null,
+    /** Source database of the manual: "CHARM" or "LEMON" (null for legacy entries). */
+    val database: String? = null,
     val isPrimary: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
 )
@@ -94,7 +98,7 @@ interface BookmarkDao {
     suspend fun countForPath(path: String): Int
 }
 
-@Database(entities = [Vehicle::class, Bookmark::class], version = 1, exportSchema = false)
+@Database(entities = [Vehicle::class, Bookmark::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun vehicleDao(): VehicleDao
     abstract fun bookmarkDao(): BookmarkDao
@@ -109,7 +113,16 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "lemon.db",
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build().also { INSTANCE = it }
             }
+
+        /** v1 -> v2: vehicles gain the CHARM/LEMON database column. */
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE vehicles ADD COLUMN database TEXT")
+            }
+        }
     }
 }
