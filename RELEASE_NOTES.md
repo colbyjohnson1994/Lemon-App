@@ -1,7 +1,13 @@
-﻿## LEMON Manuals v1.5.0
+﻿## LEMON Manuals v1.6.3
 
 ### Changes
 
+- fix: open Garage tab from manuals, confirm before closing app (078ad9b)
+- feat: selected-vehicle header, tab return, edge-to-edge, search scope (9c4649e)
+- fix: navigation traps - home buttons, deterministic tabs, diagram back (fb2f5b7)
+- feat: cache garage vehicles for offline use (ed5eb28)
+- fix: render diagram pages in WebView instead of text-only tree (4fb6268)
+- fix: keep slashes inside folder names and follow site redirects (c807dc2)
 - fix: make Browse selectors work end-to-end and render diagrams (b3ac666)
 - feat: dropdown-driven Browse with collapsible manual tree (5825aea)
 - fix: keep model context when picking year-page vehicles (bfa785d)
@@ -16,5 +22,5 @@
 - Initial commit (f36276d)
 
 ### Assets
-- LEMON-Manuals-v1.5.0.apk - installable release APK (signed)
-- LEMON-Manuals-v1.5.0.aab - Android App Bundle for Play Store uploads
+- LEMON-Manuals-v1.6.3.apk - installable release APK (signed)
+- LEMON-Manuals-v1.6.3.aab - Android App Bundle for Play Store uploads
