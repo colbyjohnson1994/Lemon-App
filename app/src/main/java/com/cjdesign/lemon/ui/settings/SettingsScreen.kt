@@ -46,6 +46,7 @@ fun SettingsRoute() {
     androidx.compose.runtime.LaunchedEffect(currentUrl) { urlText = currentUrl }
 
     Scaffold(
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         topBar = { TopAppBar(title = { Text("Settings") }) },
     ) { inner ->
         Column(modifier = Modifier.fillMaxSize().padding(inner).padding(16.dp)) {

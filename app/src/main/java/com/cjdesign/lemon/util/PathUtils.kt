@@ -73,6 +73,13 @@ object PathUtils {
     fun segmentLabel(segment: String): String = URLDecoder.decode(segment, StandardCharsets.UTF_8.name())
 
     /**
+     * Short human label for a manual path: the first few segments, decoded.
+     * "GMC/2005/Canyon%202WD%20L4-2.8L%20VIN%208" -> "GMC 2005 Canyon 2WD L4-2.8L VIN 8".
+     */
+    fun shortPathLabel(path: String): String =
+        path.split('/').filter { it.isNotEmpty() }.take(4).joinToString(" ") { segmentLabel(it) }
+
+    /**
      * Normalizes a user-entered LEMON instance URL: trims, adds https:// when
      * no scheme is given, and keeps only scheme + host (an instance always
      * serves manuals at its root). Null when the input is unusable.

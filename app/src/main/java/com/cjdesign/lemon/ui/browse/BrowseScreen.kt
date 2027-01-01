@@ -4,22 +4,28 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.CarRepair
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -29,6 +35,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +53,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.cjdesign.lemon.net.DirectoryNode
 import com.cjdesign.lemon.net.ParsedDirectory
+import com.cjdesign.lemon.App
 import com.cjdesign.lemon.ui.Routes
 import com.cjdesign.lemon.ui.goBrowseHome
 import com.cjdesign.lemon.ui.common.BookmarkDialog
@@ -57,6 +65,7 @@ import com.cjdesign.lemon.util.PathUtils
 import com.cjdesign.lemon.vm.BrowseViewModel
 import com.cjdesign.lemon.vm.GarageViewModel
 import com.cjdesign.lemon.vm.SessionViewModel
+import com.cjdesign.lemon.vm.SiteOptions
 import kotlinx.coroutines.launch
 
 @Composable
@@ -70,18 +79,37 @@ fun BrowseRoute(
     val sessionVm: SessionViewModel = viewModel(activityOwner, "session") { SessionViewModel() }
     val scope = rememberCoroutineScope()
 
+    // The vehicle/manual the app is currently working on (persisted), and the
+    // garage vehicles it could match for a friendly name.
+    val selectedPath by App.vehicleSelection.selectedPath.collectAsState()
+    val recents by App.vehicleSelection.recentPaths.collectAsState()
+    val gvm: GarageViewModel = viewModel()
+    val vehicles by gvm.vehicles.collectAsState()
+    val selectedVehicle = vehicles.firstOrNull { it.manualPath == selectedPath }
+    var showPicker by remember { mutableStateOf(false) }
+
     var showBookmarkDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
 
     Scaffold(
+        // Draw under the status bar (edge-to-edge) instead of reserving a
+        // blank strip above the TopAppBar.
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         topBar = {
             TopAppBar(
                 title = { Text(headingFor(state)) },
                 actions = {
-                    // One tap back to the manual index (browse home), however
-                    // deep the folder stack is.
-                    IconButton(onClick = { goBrowseHome(navController) }) {
-                        Icon(Icons.Filled.Home, contentDescription = "Browse home")
+                    // Home = the selected vehicle's manual root when one is
+                    // selected, otherwise the global manual index.
+                    IconButton(onClick = {
+                        val sel = selectedPath
+                        if (sel != null) {
+                            navController.navigate(Routes.browsePath(PathUtils.encodeForNav(sel)))
+                        } else {
+                            goBrowseHome(navController)
+                        }
+                    }) {
+                        Icon(Icons.Filled.Home, contentDescription = "Home")
                     }
                     IconButton(onClick = { showThemeDialog = true }) {
                         Icon(Icons.Filled.Palette, contentDescription = "Theme")
@@ -150,7 +178,17 @@ fun BrowseRoute(
                         }
                         CircularProgressIndicator()
                     } else {
-                        BrowseContent(navController, vm, decodedPath, dir, s.usedCache) { node ->
+                        BrowseContent(
+                            navController = navController,
+                            vm = vm,
+                            sessionVm = sessionVm,
+                            decodedPath = decodedPath,
+                            directory = dir,
+                            usedCache = s.usedCache,
+                            selectedLabel = selectedVehicle?.let { "${it.year} ${it.make} ${it.model}" }
+                                ?: selectedPath?.let { vehicleLabelFor(it) },
+                            onShowPicker = { showPicker = true },
+                        ) { node ->
                             navController.navigate(Routes.browsePath(PathUtils.encodeForNav(node.sitePath)))
                         }
                     }
@@ -175,7 +213,23 @@ fun BrowseRoute(
     if (showThemeDialog) {
         ThemePickerDialog(onDismiss = { showThemeDialog = false })
     }
+
+    if (showPicker) {
+        VehiclePickerDialog(
+            recents = recents,
+            labelFor = ::vehicleLabelFor,
+            onSelectPath = { path ->
+                App.vehicleSelection.select(path)
+                showPicker = false
+                navController.navigate(Routes.browsePath(PathUtils.encodeForNav(path)))
+            },
+            onDismiss = { showPicker = false },
+        )
+    }
 }
+
+/** "GMC/2005/Canyon%202WD%20L4-2.8L%20VIN%208" -> "GMC 2005 Canyon 2WD L4-2.8L VIN 8". */
+private fun vehicleLabelFor(path: String): String = PathUtils.shortPathLabel(path)
 
 private fun headingFor(state: BrowseViewModel.UiState): String =
     when (state) {
@@ -194,13 +248,23 @@ private fun headingFor(state: BrowseViewModel.UiState): String =
 private fun BrowseContent(
     navController: NavHostController,
     vm: BrowseViewModel,
+    sessionVm: SessionViewModel,
     decodedPath: String,
     directory: ParsedDirectory,
     usedCache: Boolean,
+    selectedLabel: String?,
+    onShowPicker: () -> Unit,
     onOpen: (DirectoryNode) -> Unit,
 ) {
+    // Remember this (non-leaf) folder so the Browse tab returns here, not home.
+    LaunchedEffect(decodedPath) { sessionVm.recordBrowsePath(decodedPath) }
     val depth = decodedPath.split('/').count { it.isNotEmpty() }
     val insideManual = depth >= 3 // make/year/model(-engine): sections need the tree
+    // Once a vehicle/manual is in view, condense the make/year/model/engine
+    // dropdown stack into one compact "selected vehicle" header — it was
+    // eating most of the screen otherwise.
+    val headerLabel = selectedLabel
+        ?: decodedPath.takeIf { insideManual }?.let { vehicleLabelFor(it) }
     Column(modifier = Modifier.fillMaxSize()) {
         BreadcrumbBar(
             parts = directory.breadcrumb,
@@ -226,14 +290,46 @@ private fun BrowseContent(
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
-        SelectorRow(navController, vm, decodedPath)
+        if (headerLabel != null) {
+            SelectedVehicleHeader(headerLabel, onShowPicker)
+        } else {
+            SelectorRow(decodedPath) { path ->
+                navController.navigate(Routes.browsePath(PathUtils.encodeForNav(path)))
+            }
+        }
+        // Expansion lives in the session (activity scope, keyed per path) so
+        // folders the user opened stay expanded when they navigate back to
+        // this page. Collected as state so toggles recompose the tree.
+        val expandedByPath by sessionVm.expandedByPath.collectAsState()
         if (insideManual && directory.tree.isNotEmpty()) {
             TreeList(
                 nodes = directory.tree,
+                expanded = expandedByPath[decodedPath] ?: emptySet(),
+                onToggle = { key -> sessionVm.toggleExpanded(decodedPath, key) },
                 onOpen = onOpen,
                 modifier = Modifier.weight(1f),
             )
         }
+    }
+}
+
+/** Compact one-row stand-in for the full selector dropdown stack. */
+@Composable
+private fun SelectedVehicleHeader(label: String, onChangeVehicle: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.CarRepair, contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onChangeVehicle) { Text("Change vehicle") }
     }
 }
 
@@ -244,9 +340,8 @@ private fun BrowseContent(
  */
 @Composable
 private fun SelectorRow(
-    navController: NavHostController,
-    vm: BrowseViewModel,
     decodedPath: String,
+    onSelectPath: (String) -> Unit,
 ) {
     var makes by remember { mutableStateOf<List<GarageViewModel.SiteOption>>(emptyList()) }
     var makesLoading by remember { mutableStateOf(true) }
@@ -270,7 +365,7 @@ private fun SelectorRow(
     fun loadMakes() {
         makesLoading = true; makesError = null
         scope.launch {
-            runCatching { vm.fetchMakes() }
+            runCatching { SiteOptions.fetchMakes() }
                 .onSuccess { makes = it; makesLoading = false }
                 .onFailure { makesError = it.message ?: "Could not reach the LEMON instance"; makesLoading = false }
         }
@@ -280,7 +375,7 @@ private fun SelectorRow(
         val make = makeLabel ?: return
         yearsLoading = true; yearsError = null; years = emptyList()
         scope.launch {
-            runCatching { vm.fetchYears(make) }
+            runCatching { SiteOptions.fetchYears(make) }
                 .onSuccess { years = it; yearsLoading = false }
                 .onFailure { yearsError = it.message ?: "Could not load years"; yearsLoading = false }
         }
@@ -291,14 +386,14 @@ private fun SelectorRow(
         val year = yearLabel ?: return
         modelsLoading = true; modelsError = null; models = emptyList()
         scope.launch {
-            runCatching { vm.fetchModels(make, year) }
+            runCatching { SiteOptions.fetchModels(make, year) }
                 .onSuccess { models = it; modelsLoading = false }
                 .onFailure { modelsError = it.message ?: "Could not load models"; modelsLoading = false }
         }
     }
 
     fun navigateToPath(path: String) {
-        navController.navigate(Routes.browsePath(PathUtils.encodeForNav(path)))
+        onSelectPath(path)
     }
 
     fun navigateTo(vararg parts: String) {
@@ -403,10 +498,11 @@ private fun SelectorRow(
 @Composable
 private fun TreeList(
     nodes: List<DirectoryNode>,
+    expanded: Set<String>,
+    onToggle: (String) -> Unit,
     onOpen: (DirectoryNode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by remember(nodes) { mutableStateOf(emptySet<String>()) }
     val visible = remember(nodes, expanded) { flattenVisible(nodes, expanded) }
 
     LazyColumn(modifier = modifier) {
@@ -415,14 +511,60 @@ private fun TreeList(
                 node = node,
                 depth = depth,
                 isExpanded = expanded.contains(keyOf(node)),
-                onToggle = {
-                    val k = keyOf(node)
-                    expanded = if (expanded.contains(k)) expanded - k else expanded + k
-                },
+                onToggle = { onToggle(keyOf(node)) },
                 onOpen = onOpen,
             )
         }
     }
+}
+
+/**
+ * "Change vehicle" dialog: the last few manuals picked (most recent first),
+ * plus the usual make/year/model/engine dropdowns for anything else.
+ */
+@Composable
+private fun VehiclePickerDialog(
+    recents: List<String>,
+    labelFor: (String) -> String,
+    onSelectPath: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Change vehicle") },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                if (recents.isNotEmpty()) {
+                    Text(
+                        "Recent",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                    recents.forEach { path ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectPath(path) }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Filled.CarRepair, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(labelFor(path), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                }
+                Text(
+                    "Or pick from the manuals",
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+                SelectorRow("") { path -> onSelectPath(path) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
 
 private fun keyOf(node: DirectoryNode): String = node.sitePath.ifBlank { node.title }

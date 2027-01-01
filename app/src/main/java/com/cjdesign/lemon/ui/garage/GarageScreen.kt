@@ -1,5 +1,6 @@
 package com.cjdesign.lemon.ui.garage
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,8 +18,10 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import com.cjdesign.lemon.App
 import com.cjdesign.lemon.data.Vehicle
 import com.cjdesign.lemon.net.OfflineStore
 import com.cjdesign.lemon.ui.Routes
@@ -83,10 +87,12 @@ fun GarageRoute(navController: NavHostController) {
     // leave the card stuck on "Save for offline use".
     val downloads by vm.downloads.collectAsState()
     val refreshTick by vm.refreshTick.collectAsState()
+    val selectedPath by App.vehicleSelection.selectedPath.collectAsState()
     var offlineStatuses by remember { mutableStateOf<Map<Long, OfflineStore.Info>>(emptyMap()) }
     LaunchedEffect(vehicles, downloads, refreshTick) { offlineStatuses = vm.offlineStatuses(vehicles) }
 
     Scaffold(
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         topBar = { TopAppBar(title = { Text("Garage") }) },
         floatingActionButton = {
             FloatingActionButton(onClick = {
@@ -118,8 +124,15 @@ fun GarageRoute(navController: NavHostController) {
                 items(vehicles) { vehicle ->
                     VehicleCard(
                         vehicle = vehicle,
+                        isSelected = selectedPath == vehicle.manualPath,
                         download = downloads[vehicle.id],
                         offlineInfo = offlineStatuses[vehicle.id],
+                        // Tapping the card just changes the selected vehicle.
+                        onSelect = {
+                            val path = vehicle.manualPath ?: vehicle.make
+                            App.vehicleSelection.select(path)
+                            sessionVm.setManualContext(path, vehicle.id)
+                        },
                         onEdit = { editing = vehicle; isNew = false },
                         onDelete = { deleting = vehicle },
                         onSetPrimary = { vm.setPrimary(vehicle) },
@@ -127,8 +140,10 @@ fun GarageRoute(navController: NavHostController) {
                         onCancelDownload = { vm.cancelOffline(vehicle.id) },
                         onRemoveOffline = { removingOffline = vehicle },
                         onOpen = {
-                            sessionVm.setManualContext(vehicle.manualPath, vehicle.id)
                             val path = vehicle.manualPath
+                            // Opening a manual also makes it the selected vehicle.
+                            App.vehicleSelection.select(path ?: vehicle.make)
+                            sessionVm.setManualContext(path, vehicle.id)
                             if (path != null) {
                                 navController.navigate(Routes.browsePath(PathUtils.encodeForNav(path)))
                             } else {
@@ -184,8 +199,10 @@ fun GarageRoute(navController: NavHostController) {
 @Composable
 private fun VehicleCard(
     vehicle: Vehicle,
+    isSelected: Boolean,
     download: GarageViewModel.OfflineDownload?,
     offlineInfo: OfflineStore.Info?,
+    onSelect: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onSetPrimary: () -> Unit,
@@ -194,14 +211,27 @@ private fun VehicleCard(
     onRemoveOffline: () -> Unit,
     onOpen: () -> Unit,
 ) {
-    Card(onClick = onOpen) {
+    // Tapping the card selects this vehicle (no navigation); the buttons
+    // below are the explicit actions.
+    Card(
+        onClick = onSelect,
+        border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+    ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text(
                     text = "${vehicle.year} ${vehicle.make} ${vehicle.model}",
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
+                if (isSelected) {
+                    Text(
+                        "Selected",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                }
                 if (vehicle.isPrimary) {
                     Icon(Icons.Filled.Star, contentDescription = "Primary vehicle", tint = MaterialTheme.colorScheme.primary)
                 }
@@ -214,58 +244,62 @@ private fun VehicleCard(
             }
             if (vehicle.manualPath == null) {
                 Text(
-                    "Manual not resolved yet — tap to browse ${vehicle.make}",
+                    "Manual not resolved yet — \"Open manual\" will browse ${vehicle.make}.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary,
                 )
-            } else {
-                // Offline availability row: downloading / cached / offer to cache.
-                when {
-                    download != null -> {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            LinearProgressIndicator()
-                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Text(
-                                    "Caching manual for offline use… ${download.pagesDone} pages",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                TextButton(onClick = onCancelDownload) { Text("Cancel") }
-                            }
-                        }
+            } else if (download != null) {
+                // Offline copy is being downloaded right now.
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LinearProgressIndicator()
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(
+                            "Caching manual for offline use… ${download.pagesDone} pages",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onCancelDownload) { Text("Cancel") }
                     }
-                    offlineInfo != null -> {
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            Icon(
-                                Icons.Filled.CloudDone,
-                                contentDescription = "Offline copy saved",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                "Offline ready (${offlineInfo.pages} pages)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            IconButton(onClick = onRemoveOffline) {
-                                Icon(Icons.Filled.DeleteSweep, contentDescription = "Remove offline copy")
-                            }
-                        }
-                    }
-                    else -> {
-                        TextButton(onClick = onCacheOffline, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Filled.SaveAlt, contentDescription = null)
-                            Spacer(Modifier.width(4.dp))
-                            Text("Save for offline use")
-                        }
+                }
+            } else if (offlineInfo != null) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Icon(
+                        Icons.Filled.CloudDone,
+                        contentDescription = "Offline copy saved",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "Offline ready (${offlineInfo.pages} pages)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onRemoveOffline) {
+                        Icon(Icons.Filled.DeleteSweep, contentDescription = "Remove offline copy")
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            // Explicit action buttons.
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onOpen) {
+                    Icon(Icons.Filled.MenuBook, contentDescription = null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Open manual")
+                }
+                if (download == null && offlineInfo == null) {
+                    TextButton(onClick = onCacheOffline) {
+                        Icon(Icons.Filled.SaveAlt, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Save offline")
+                    }
+                }
+                Spacer(Modifier.weight(1f))
                 if (!vehicle.isPrimary) {
-                    TextButton(onClick = onSetPrimary) { Text("Make primary") }
+                    IconButton(onClick = onSetPrimary) {
+                        Icon(Icons.Filled.StarBorder, contentDescription = "Make primary")
+                    }
                 }
                 IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Edit") }
                 IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Delete") }

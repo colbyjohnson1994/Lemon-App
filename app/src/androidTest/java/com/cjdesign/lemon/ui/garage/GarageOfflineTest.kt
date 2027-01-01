@@ -13,7 +13,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * End-to-end test of the garage "Save for offline use" flow on the
+ * End-to-end test of the garage "Save offline" flow on the
  * emulator: seed a vehicle whose manual is one small page, watch the
  * Garage card offer the download, run it, see "Offline ready", then
  * remove the offline copy again.
@@ -46,6 +46,9 @@ class GarageOfflineTest {
                 model = "Canyon 2WD L4-2.8L VIN 8",
                 manualPath = manualPath,
             )
+            // A selected vehicle would swap Browse home's dropdowns for the
+            // vehicle root; start from the plain home so "Make" is visible.
+            App.vehicleSelection.clear()
             vehicle.copy(id = dao.insert(vehicle))
         }
 
@@ -55,8 +58,8 @@ class GarageOfflineTest {
             composeTestRule.onAllNodes(hasText("Garage"))[0].performClick()
 
             // The card offers the offline download.
-            waitForText("Save for offline use")
-            composeTestRule.onAllNodes(hasText("Save for offline use"))[0].performClick()
+            waitForText("Save offline")
+            composeTestRule.onAllNodes(hasText("Save offline"))[0].performClick()
 
             // The crawl is small; "Offline ready" should appear promptly.
             waitForText("Offline ready", timeoutMs = 120_000, substring = true)
@@ -67,7 +70,7 @@ class GarageOfflineTest {
             composeTestRule.onAllNodes(hasText("Delete"))[0].performClick()
 
             // Back to offering the download.
-            waitForText("Save for offline use")
+            waitForText("Save offline")
         } finally {
             runBlocking { App.database.vehicleDao().delete(seeded) }
         }

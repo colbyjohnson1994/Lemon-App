@@ -59,6 +59,7 @@ fun BookmarksRoute(navController: NavHostController) {
     var deleting by remember { mutableStateOf<Bookmark?>(null) }
 
     Scaffold(
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         topBar = { TopAppBar(title = { Text("Bookmarks") }) },
     ) { inner ->
         Column(modifier = Modifier.fillMaxSize().padding(inner)) {

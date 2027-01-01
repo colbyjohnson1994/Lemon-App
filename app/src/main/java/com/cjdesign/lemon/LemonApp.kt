@@ -3,6 +3,7 @@ package com.cjdesign.lemon
 import android.app.Application
 import com.cjdesign.lemon.data.AppDatabase
 import com.cjdesign.lemon.data.SettingsRepository
+import com.cjdesign.lemon.data.VehicleSelectionStore
 import com.cjdesign.lemon.net.LemonClient
 import com.cjdesign.lemon.net.PageCache
 import com.cjdesign.lemon.net.SiteParser
@@ -17,6 +18,7 @@ object App {
 
     val database: AppDatabase by lazy { AppDatabase.getInstance(instance) }
     val settings: SettingsRepository by lazy { SettingsRepository(instance) }
+    val vehicleSelection: VehicleSelectionStore by lazy { VehicleSelectionStore(instance) }
     val pageCache: PageCache by lazy { PageCache(instance) }
     val siteParser: SiteParser by lazy { SiteParser() }
     val client: LemonClient by lazy { LemonClient(pageCache, baseUrlProvider = { settings.baseUrl.value }) }

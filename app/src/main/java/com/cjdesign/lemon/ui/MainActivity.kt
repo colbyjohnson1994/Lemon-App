@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -53,10 +54,21 @@ private fun AppShell() {
         UpdateDialog(manager = App.updateManager, info = info, onDismiss = { updateDismissed = true })
     }
 
+    // Last Browse folder, so the Browse tab returns there instead of home.
+    val activityOwner = androidx.activity.compose.LocalActivity.current as androidx.activity.ComponentActivity
+    val sessionVm: com.cjdesign.lemon.vm.SessionViewModel =
+        androidx.lifecycle.viewmodel.compose.viewModel(activityOwner, "session") {
+            com.cjdesign.lemon.vm.SessionViewModel()
+        }
+    val lastBrowsePath by sessionVm.lastBrowsePath.collectAsState()
+
     // The bottom bar stays available on every screen — including inside the
     // WebView manual viewer and Settings — so any tab (Garage, Bookmarks, …)
     // is one tap away without backing out of the current stack first.
     Scaffold(
+        // Edge-to-edge: don't reserve the status-bar strip here; each screen's
+        // TopAppBar draws at the top edge instead of below a blank gap.
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         bottomBar = {
             NavigationBar {
                 topLevelTabs.forEach { tab ->
@@ -64,15 +76,28 @@ private fun AppShell() {
                         selected = currentRoute == tab.route ||
                             currentRoute?.startsWith("${tab.route}/") == true,
                         onClick = {
-                            // Deterministic: always land on the tab's root
-                            // screen. Popping without save/restore avoids
-                            // stale deep states being resurrected — the old
-                            // saveState/restoreState dance could land the user
-                            // on an unexpected screen ("tab doesn't take me
-                            // back").
-                            navController.navigate(tab.route) {
-                                popUpTo(navController.graph.startDestinationId)
-                                launchSingleTop = true
+                            if (tab.route == Routes.BROWSE && lastBrowsePath.isNotBlank()
+                                && currentRoute?.startsWith(Routes.BROWSE) != true
+                            ) {
+                                // Return to the folder the user was last in.
+                                navController.navigate(
+                                    Routes.browsePath(com.cjdesign.lemon.util.PathUtils.encodeForNav(lastBrowsePath))
+                                ) {
+                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                    launchSingleTop = true
+                                }
+                            } else {
+                                // Standard tab pattern: pop to the tab's root but
+                                // save/restore each tab's back-stack state, so
+                                // switching back to a tab returns the user to
+                                // where they were in it.
+                                navController.navigate(tab.route) {
+                                    popUpTo(navController.graph.startDestinationId) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
                             }
                         },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
@@ -82,7 +107,7 @@ private fun AppShell() {
             }
         },
     ) { innerPadding ->
-        Column(modifier = Modifier.padding(innerPadding)) {
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             LemonNavHost(navController)
         }
     }

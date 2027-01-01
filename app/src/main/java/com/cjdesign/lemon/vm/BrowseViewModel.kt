@@ -27,6 +27,35 @@ class SessionViewModel : ViewModel() {
         _manualPath.value = path
         _vehicleId.value = vehicleId
     }
+
+    /**
+     * Deepest non-leaf Browse folder the user was last on. Tab navigation
+     * uses it to return to exactly that folder instead of the Browse root
+     * (home), regardless of back-stack save/restore quirks.
+     */
+    private val _lastBrowsePath = MutableStateFlow("")
+    val lastBrowsePath: StateFlow<String> = _lastBrowsePath.asStateFlow()
+
+    fun recordBrowsePath(path: String) {
+        if (path.isNotBlank()) _lastBrowsePath.value = path
+    }
+
+    /**
+     * Which tree sections the user has expanded, per browse path. Kept at
+     * activity scope (not per back-stack entry) so the folder structure the
+     * user opened is still expanded when they navigate back to a page —
+     * even if that page's entry was recreated.
+     */
+    private val _expandedByPath = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    val expandedByPath: StateFlow<Map<String, Set<String>>> = _expandedByPath.asStateFlow()
+
+    fun expansionFor(path: String): Set<String> = _expandedByPath.value[path] ?: emptySet()
+
+    fun toggleExpanded(path: String, key: String) {
+        val current = _expandedByPath.value[path] ?: emptySet()
+        val updated = if (current.contains(key)) current - key else current + key
+        _expandedByPath.value = _expandedByPath.value.toMutableMap().apply { this[path] = updated }
+    }
 }
 
 /**
@@ -44,6 +73,8 @@ class BrowseViewModel(private val sitePath: String) : ViewModel() {
 
     private val _state = MutableStateFlow<UiState>(UiState.Loading)
     val state: StateFlow<UiState> = _state.asStateFlow()
+
+
 
     init {
         load()
@@ -80,23 +111,4 @@ class BrowseViewModel(private val sitePath: String) : ViewModel() {
         }
     }
 
-    // --- Selector options for the Browse dropdown row (same data as Garage) ---
-
-    suspend fun fetchMakes(): List<GarageViewModel.SiteOption> {
-        val parsed = App.client.fetchDirectory("", App.siteParser)
-        return parsed.items.filter { !it.isHeader && it.sitePath.isNotEmpty() }
-            .map { GarageViewModel.SiteOption(it.title, it.sitePath) }
-    }
-
-    suspend fun fetchYears(make: String): List<GarageViewModel.SiteOption> {
-        val parsed = App.client.fetchDirectory(make, App.siteParser)
-        return parsed.items.filter { !it.isHeader && it.sitePath.isNotEmpty() }
-            .map { GarageViewModel.SiteOption(it.title, it.sitePath) }
-    }
-
-    suspend fun fetchModels(make: String, year: String): List<GarageViewModel.ModelChoice> {
-        val parsed = App.client.fetchDirectory("$make/$year", App.siteParser)
-        val items = parsed.items.filter { !it.isHeader && it.sitePath.isNotEmpty() }
-        return GarageViewModel.buildModelChoices(items)
-    }
 }

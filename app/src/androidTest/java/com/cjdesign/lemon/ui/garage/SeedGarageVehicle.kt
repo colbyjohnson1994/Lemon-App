@@ -26,8 +26,7 @@ class SeedGarageVehicle {
                 make = "GMC",
                 year = "2005",
                 model = "Canyon 2WD L4-2.8L VIN 8",
-                manualPath =
-                    "GMC/2005/Canyon%202WD%20L4-2.8L%20VIN%208/Repair%20and%20Diagnosis/Diagrams/Electrical%20Diagrams/Cruise%20Control",
+                manualPath = "GMC/2005/Canyon%202WD%20L4-2.8L%20VIN%208",
                 isPrimary = true,
             )
             dao.insert(vehicle)

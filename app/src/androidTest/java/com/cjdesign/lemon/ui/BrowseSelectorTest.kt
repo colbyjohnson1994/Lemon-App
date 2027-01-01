@@ -3,8 +3,10 @@ package com.cjdesign.lemon.ui
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import com.cjdesign.lemon.App
 import com.cjdesign.lemon.ui.MainActivity
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
@@ -29,6 +31,13 @@ class BrowseSelectorTest {
 
     @get:Rule
     val composeTestRule = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun clearSelection() {
+        // A lingering selected vehicle replaces the dropdown home with the
+        // vehicle root; these tests exercise the dropdown flow, so start clean.
+        App.vehicleSelection.clear()
+    }
 
     private fun waitForText(text: String, timeoutMs: Long = 30_000) {
         composeTestRule.waitUntil(timeoutMs) {
@@ -66,6 +75,9 @@ class BrowseSelectorTest {
         clickText("1986")
 
         // Acura 1986: the "Integra" folder model has engine variants.
+        // The year page's title only exists once the navigation landed.
+        waitForText("Acura: 1986")
+        composeTestRule.waitForIdle()
         waitForText("Model")
         clickText("Model")
         waitForText("Integra")

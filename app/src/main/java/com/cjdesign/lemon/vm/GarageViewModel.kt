@@ -64,11 +64,12 @@ class GarageViewModel : ViewModel() {
             .map { SiteOption(it.title, it.sitePath) }
     }
 
-    /** Live list of years for a make (drives the Year dropdown). */
+    /** Live list of years for a make (drives the Year dropdown), newest first. */
     suspend fun fetchYears(make: String): List<SiteOption> {
         val parsed = App.client.fetchDirectory(make, App.siteParser)
-        return parsed.items.filter { !it.isHeader && it.sitePath.isNotEmpty() }
+        val options = parsed.items.filter { !it.isHeader && it.sitePath.isNotEmpty() }
             .map { SiteOption(it.title, it.sitePath) }
+        return SiteOptions.sortedYearsNewestFirst(options)
     }
 
     /**

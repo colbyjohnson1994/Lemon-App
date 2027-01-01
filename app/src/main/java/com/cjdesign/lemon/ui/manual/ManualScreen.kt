@@ -22,6 +22,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.cjdesign.lemon.App
+import com.cjdesign.lemon.ui.Routes
 import com.cjdesign.lemon.ui.common.BookmarkDialog
 import com.cjdesign.lemon.ui.common.saveBookmark
 import com.cjdesign.lemon.ui.goBrowseHome
@@ -60,6 +62,7 @@ fun ManualRoute(
     navController: NavHostController,
     decodedPath: String,
 ) {
+    val selectedPath by App.vehicleSelection.selectedPath.collectAsState()
     val url = PathUtils.toUrl(App.settings.baseUrl.value, decodedPath)
     val activityOwner = androidx.activity.compose.LocalActivity.current as androidx.activity.ComponentActivity
     val sessionVm: SessionViewModel = viewModel(activityOwner, "session") { SessionViewModel() }
@@ -87,6 +90,7 @@ fun ManualRoute(
     }
 
     Scaffold(
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         topBar = {
             TopAppBar(
                 title = { Text(PathUtils.segmentLabel(decodedPath.substringAfterLast('/')).ifBlank { "Manual" }) },
@@ -101,8 +105,15 @@ fun ManualRoute(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { goBrowseHome(navController) }) {
-                        Icon(Icons.Filled.Home, contentDescription = "Manual index")
+                    IconButton(onClick = {
+                        val sel = selectedPath
+                        if (sel != null) {
+                            navController.navigate(Routes.browsePath(PathUtils.encodeForNav(sel)))
+                        } else {
+                            goBrowseHome(navController)
+                        }
+                    }) {
+                        Icon(Icons.Filled.Home, contentDescription = "Home of selected vehicle")
                     }
                     IconButton(onClick = { showThemeDialog = true }) {
                         Icon(Icons.Filled.Palette, contentDescription = "Theme")

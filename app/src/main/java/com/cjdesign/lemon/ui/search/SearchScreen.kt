@@ -29,6 +29,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import com.cjdesign.lemon.App
 import com.cjdesign.lemon.ui.Routes
 import com.cjdesign.lemon.data.Vehicle
 import com.cjdesign.lemon.util.PathUtils
@@ -57,11 +59,36 @@ fun SearchRoute(navController: NavHostController) {
     val manualPath by sessionVm.manualPath.collectAsState()
 
     var query by remember { mutableStateOf("") }
-    // Which shop manual to search: null = all makes, otherwise a garage vehicle.
+    // Which shop manual to search: null = follow the selected vehicle / all makes.
     var selectedVehicle by remember { mutableStateOf<Vehicle?>(null) }
+    var explicitAllMakes by remember { mutableStateOf(false) }
     var vehicleMenuExpanded by remember { mutableStateOf(false) }
 
+    // The vehicle the app has selected (from Browse/Garage). Preselect it in
+    // the dropdown so "Search in" shows a proper name, not a raw %20 path.
+    val selectedPath by App.vehicleSelection.selectedPath.collectAsState()
+    val storeVehicle = vehicles.firstOrNull { it.manualPath == selectedPath }
+    // Follow the app-wide selection: a garage vehicle when it matches, else
+    // (a Browse-picked manual) clear the garage pick so the decoded
+    // selectedPath label / search scope takes over — no stale %20 or
+    // unrelated vehicle.
+    LaunchedEffect(selectedPath, vehicles) {
+        if (!explicitAllMakes) {
+            selectedVehicle = storeVehicle
+        }
+    }
+
+    // Decoded, friendly label for whatever scope is in effect.
+    val scopeLabel = when {
+        explicitAllMakes -> "All makes"
+        selectedVehicle != null -> "${selectedVehicle!!.year} ${selectedVehicle!!.make} ${selectedVehicle!!.model}"
+        selectedPath != null -> PathUtils.shortPathLabel(selectedPath!!)
+        manualPath != null -> PathUtils.shortPathLabel(manualPath!!)
+        else -> "All makes"
+    }
+
     Scaffold(
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
         topBar = { TopAppBar(title = { Text("Search") }) },
     ) { inner ->
         Column(modifier = Modifier.fillMaxSize().padding(inner)) {
@@ -80,9 +107,7 @@ fun SearchRoute(navController: NavHostController) {
                 modifier = Modifier.padding(horizontal = 16.dp),
             ) {
                 OutlinedTextField(
-                    value = selectedVehicle?.let { "${it.year} ${it.make} ${it.model}" }
-                        ?: manualPath?.substringAfterLast('/')
-                        ?: "All makes",
+                    value = scopeLabel,
                     onValueChange = {},
                     readOnly = true,
                     label = { Text("Search in") },
@@ -92,12 +117,12 @@ fun SearchRoute(navController: NavHostController) {
                 ExposedDropdownMenu(expanded = vehicleMenuExpanded, onDismissRequest = { vehicleMenuExpanded = false }) {
                     DropdownMenuItem(
                         text = { Text("All makes") },
-                        onClick = { selectedVehicle = null; vehicleMenuExpanded = false },
+                        onClick = { selectedVehicle = null; explicitAllMakes = true; vehicleMenuExpanded = false },
                     )
                     vehicles.forEach { vehicle ->
                         DropdownMenuItem(
                             text = { Text("${vehicle.year} ${vehicle.make} ${vehicle.model}") },
-                            onClick = { selectedVehicle = vehicle; vehicleMenuExpanded = false },
+                            onClick = { selectedVehicle = vehicle; explicitAllMakes = false; vehicleMenuExpanded = false },
                         )
                     }
                 }
@@ -105,11 +130,11 @@ fun SearchRoute(navController: NavHostController) {
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = {
-                    val vehicle = selectedVehicle
+                    val vehicle = if (explicitAllMakes) null else selectedVehicle
                     if (vehicle != null) {
                         vm.searchInVehicle(vehicle, query)
                     } else {
-                        val path = manualPath
+                        val path = selectedPath ?: manualPath
                         if (path != null) vm.searchInManual(path, query)
                         else vm.searchGlobal(query)
                     }
