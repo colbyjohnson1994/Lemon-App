@@ -422,7 +422,13 @@ private fun SelectorRow(
 
     LaunchedEffect(Unit) { loadMakes() }
     LaunchedEffect(makeLabel) { if (makeLabel != null) loadYears() }
-    LaunchedEffect(makeLabel, yearLabel) { if (makeLabel != null && yearLabel != null) loadModels() }
+    LaunchedEffect(makeLabel, yearLabel) {
+        // A new make/year invalidates any model picked but not yet narrowed to
+        // an engine (matters when the dropdowns cascade inside the picker
+        // dialog, where this composition survives the intermediate picks).
+        selectedModelLabel = null
+        if (makeLabel != null && yearLabel != null) loadModels()
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -530,6 +536,9 @@ private fun VehiclePickerDialog(
     onSelectPath: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // How far the user has cascaded down the make/year/model dropdowns so far
+    // inside the dialog (fresh each time the dialog opens).
+    var draftPath by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Change vehicle") },
@@ -561,7 +570,18 @@ private fun VehiclePickerDialog(
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(bottom = 4.dp),
                 )
-                SelectorRow("") { path -> onSelectPath(path) }
+                // Picking a make or year only narrows the search — keep the
+                // dialog open and let the dropdowns cascade inside it. Only a
+                // full manual (make/year/model, i.e. 2+ slashes) is final.
+                // Otherwise the dialog used to close with the bare make as the
+                // "selected vehicle".
+                SelectorRow(draftPath) { path ->
+                    if (path.count { it == '/' } >= 2) {
+                        onSelectPath(path)
+                    } else {
+                        draftPath = path
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
