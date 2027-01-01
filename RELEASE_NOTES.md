@@ -1,7 +1,10 @@
-﻿## LEMON Manuals v1.6.3
+﻿## LEMON Manuals v1.6.4
 
 ### Changes
 
+- chore: bump version to 1.6.4 (12) (a8baee0)
+- feat: differentiate CHARM/LEMON models in dropdowns, show database in garage (b2589f1)
+- docs: release notes for v1.6.3 (db0e096)
 - fix: open Garage tab from manuals, confirm before closing app (078ad9b)
 - feat: selected-vehicle header, tab return, edge-to-edge, search scope (9c4649e)
 - fix: navigation traps - home buttons, deterministic tabs, diagram back (fb2f5b7)
@@ -19,8 +22,7 @@
 - chore: keep gradlew LF so Linux CI can execute it (8da051c)
 - fix: parse virtual split-tree folders correctly, scrollable breadcrumbs, manual context, deep links (9623e21)
 - feat: add LEMON Manuals app with garage and bookmarks (6445e85)
-- Initial commit (f36276d)
 
 ### Assets
-- LEMON-Manuals-v1.6.3.apk - installable release APK (signed)
-- LEMON-Manuals-v1.6.3.aab - Android App Bundle for Play Store uploads
+- LEMON-Manuals-v1.6.4.apk - installable release APK (signed)
+- LEMON-Manuals-v1.6.4.aab - Android App Bundle for Play Store uploads
