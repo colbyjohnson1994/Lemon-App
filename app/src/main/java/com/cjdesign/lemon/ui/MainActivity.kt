@@ -2,6 +2,8 @@ package com.cjdesign.lemon.ui
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Column
@@ -62,6 +64,29 @@ private fun AppShell() {
         }
     val lastBrowsePath by sessionVm.lastBrowsePath.collectAsState()
 
+    // Swiping back past the root would normally close the app — confirm first.
+    var showExitConfirm by remember { mutableStateOf(false) }
+    val exitActivity = LocalActivity.current as ComponentActivity
+    BackHandler(enabled = true) {
+        val popped = navController.previousBackStackEntry != null && navController.navigateUp()
+        if (!popped) {
+            showExitConfirm = true
+        }
+    }
+
+    if (showExitConfirm) {
+        com.cjdesign.lemon.ui.common.ConfirmDialog(
+            title = "Close app?",
+            message = "Swiping back again will close the app.",
+            confirmLabel = "Close",
+            onDismiss = { showExitConfirm = false },
+            onConfirm = {
+                showExitConfirm = false
+                exitActivity.finish()
+            },
+        )
+    }
+
     // The bottom bar stays available on every screen — including inside the
     // WebView manual viewer and Settings — so any tab (Garage, Bookmarks, …)
     // is one tap away without backing out of the current stack first.
@@ -87,16 +112,14 @@ private fun AppShell() {
                                     launchSingleTop = true
                                 }
                             } else {
-                                // Standard tab pattern: pop to the tab's root but
-                                // save/restore each tab's back-stack state, so
-                                // switching back to a tab returns the user to
-                                // where they were in it.
+                                // Deterministic: always land on the tab's root.
+                                // Popping without save/restore avoids stale deep
+                                // states being resurrected — the old saveState/
+                                // restoreState dance left the tab click dead when a
+                                // manual was open.
                                 navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.startDestinationId) {
-                                        saveState = true
-                                    }
+                                    popUpTo(navController.graph.startDestinationId)
                                     launchSingleTop = true
-                                    restoreState = true
                                 }
                             }
                         },
