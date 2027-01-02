@@ -25,12 +25,24 @@ class SettingsViewModel : ViewModel() {
     val colorPalette: StateFlow<ColorPaletteId> = App.settings.colorPalette
         .stateIn(viewModelScope, SharingStarted.Eagerly, ColorPaletteId.LEMON)
 
+    /** Background update checks (daily WorkManager job); default on. */
+    val autoCheckUpdates: StateFlow<Boolean> = App.settings.autoCheckUpdates
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { App.settings.setThemeMode(mode) }
     }
 
     fun setColorPalette(palette: ColorPaletteId) {
         viewModelScope.launch { App.settings.setColorPalette(palette) }
+    }
+
+    /** Stores the toggle and schedules/cancels the periodic check to match. */
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        viewModelScope.launch {
+            App.settings.setAutoCheckUpdates(enabled)
+            UpdateCheckScheduler.sync(App.instance, enabled)
+        }
     }
 
     sealed interface ConnectState {

@@ -64,6 +64,24 @@ class UpdateManager(private val context: Context) {
         }
     }
 
+    /**
+     * Background check used by the periodic update worker: fetches the latest
+     * release and posts the "update available" notification when one is
+     * newer than the installed version. Never touches the UI [state], and
+     * stays quiet when up to date or unreachable. Returns true when it
+     * notified about an update.
+     */
+    suspend fun checkSilently(): Boolean {
+        val info = runCatching { fetchLatest() }.getOrNull() ?: return false
+        if (!isNewer(info.version, BuildConfig.VERSION_NAME)) return false
+        android.util.Log.d("LemonUI", "Background update check: newer version ${info.version} available")
+        com.cjdesign.lemon.util.Notifications.ensureChannels(context)
+        com.cjdesign.lemon.util.Notifications.showUpdateAvailable(
+            context, info.version, info.htmlUrl,
+        )
+        return true
+    }
+
     /** Fetch the latest release and update [state]. */
     fun checkNow() {
         scope.launch {

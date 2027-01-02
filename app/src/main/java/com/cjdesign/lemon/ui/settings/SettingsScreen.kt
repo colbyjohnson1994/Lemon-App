@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -222,21 +223,41 @@ private fun AppearanceSection(vm: SettingsViewModel) {
 
 /**
  * App version + manual "check for updates" against GitHub Releases. The
- * automatic per-launch check runs in the background; this section shows its
- * result and offers download + install when a newer version exists.
+ * automatic checks (once per launch + a daily background worker) run only
+ * when the toggle below is on; this section shows the latest result and
+ * offers download + install when a newer version exists.
  */
 @Composable
 private fun AppUpdatesSection() {
+    val vm: SettingsViewModel = viewModel()
     val updateState by App.updateManager.state.collectAsState()
     val progress by App.updateManager.downloadProgress.collectAsState()
+    val autoCheck by vm.autoCheckUpdates.collectAsState()
 
     Text("App updates", style = MaterialTheme.typography.titleMedium)
     Spacer(Modifier.height(4.dp))
     Text(
         "Version ${BuildConfig.VERSION_NAME} — checked automatically against " +
-            "GitHub Releases on each launch.",
+            "GitHub Releases on launch and about once a day in the background.",
         style = MaterialTheme.typography.bodyMedium,
     )
+    Spacer(Modifier.height(8.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Check for updates automatically", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                "Notifies you when a new version is available.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Switch(
+            checked = autoCheck,
+            onCheckedChange = { vm.setAutoCheckUpdates(it) },
+        )
+    }
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(

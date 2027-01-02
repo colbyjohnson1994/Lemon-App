@@ -1,6 +1,7 @@
 package com.cjdesign.lemon.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -32,6 +33,7 @@ class SettingsRepository(private val context: Context) {
     private val themeKey = stringPreferencesKey("theme_mode")
     private val instanceKey = stringPreferencesKey("instance_url")
     private val paletteKey = stringPreferencesKey("color_palette")
+    private val autoCheckUpdatesKey = booleanPreferencesKey("auto_check_updates")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -51,6 +53,11 @@ class SettingsRepository(private val context: Context) {
             ?: ColorPaletteId.LEMON
     }
 
+    /** Whether the app should check GitHub Releases in the background (default: on). */
+    val autoCheckUpdates: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[autoCheckUpdatesKey] ?: true
+    }
+
     init {
         scope.launch {
             context.dataStore.data
@@ -68,6 +75,12 @@ class SettingsRepository(private val context: Context) {
     suspend fun setColorPalette(palette: ColorPaletteId) {
         context.dataStore.edit { prefs ->
             prefs[paletteKey] = palette.name.lowercase()
+        }
+    }
+
+    suspend fun setAutoCheckUpdates(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[autoCheckUpdatesKey] = enabled
         }
     }
 

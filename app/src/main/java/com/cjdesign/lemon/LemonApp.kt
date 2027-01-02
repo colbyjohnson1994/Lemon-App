@@ -7,7 +7,13 @@ import com.cjdesign.lemon.data.VehicleSelectionStore
 import com.cjdesign.lemon.net.LemonClient
 import com.cjdesign.lemon.net.PageCache
 import com.cjdesign.lemon.net.SiteParser
+import com.cjdesign.lemon.vm.UpdateCheckScheduler
 import com.cjdesign.lemon.vm.UpdateManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * Tiny service locator so ViewModels/Activities can share singletons without
@@ -26,12 +32,23 @@ object App {
 }
 
 class LemonApp : Application() {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     override fun onCreate() {
         super.onCreate()
         App.instance = this
         // Create notification channels up front (download progress + update alerts).
         com.cjdesign.lemon.util.Notifications.ensureChannels(this)
-        // Politely check GitHub Releases for a newer version once per launch.
-        App.updateManager.checkOnLaunch()
+        // Update checks (launch + daily background worker) honor the user's
+        // Settings toggle; read it once, then act.
+        appScope.launch {
+            val autoCheck = App.settings.autoCheckUpdates.first()
+            UpdateCheckScheduler.sync(this@LemonApp, autoCheck)
+            if (autoCheck) {
+                // Politely check GitHub Releases for a newer version once per launch.
+                App.updateManager.checkOnLaunch()
+            }
+        }
     }
 }
