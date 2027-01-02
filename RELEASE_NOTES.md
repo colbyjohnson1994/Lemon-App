@@ -1,7 +1,12 @@
-﻿## LEMON Manuals v1.9.0
+﻿## LEMON Manuals v1.10.0
 
 ### Changes
 
+- chore: bump version to 1.10.0 (16) (48f1633)
+- feat(updates): daily background update checks with a settings toggle (a0e27c5)
+- fix(downloads): keep offline downloads alive in a dataSync foreground service (d5afb2e)
+- fix(offline): serve zip entries without double base-folder prefix (b912f7c)
+- docs: release notes for v1.9.0 (c43b75e)
 - chore: bump version to 1.9.0 (15) (705af76)
 - feat(notifications): background offline downloads with live progress + update alerts (03c2731)
 - docs: release notes for v1.8.0 (d86d54f)
@@ -17,12 +22,7 @@
 - feat: differentiate CHARM/LEMON models in dropdowns, show database in garage (b2589f1)
 - docs: release notes for v1.6.3 (db0e096)
 - fix: open Garage tab from manuals, confirm before closing app (078ad9b)
-- feat: selected-vehicle header, tab return, edge-to-edge, search scope (9c4649e)
-- fix: navigation traps - home buttons, deterministic tabs, diagram back (fb2f5b7)
-- feat: cache garage vehicles for offline use (ed5eb28)
-- fix: render diagram pages in WebView instead of text-only tree (4fb6268)
-- fix: keep slashes inside folder names and follow site redirects (c807dc2)
 
 ### Assets
-- LEMON-Manuals-v1.9.0.apk - installable release APK (signed)
-- LEMON-Manuals-v1.9.0.aab - Android App Bundle for Play Store uploads
+- LEMON-Manuals-v1.10.0.apk - installable release APK (signed)
+- LEMON-Manuals-v1.10.0.aab - Android App Bundle for Play Store uploads
