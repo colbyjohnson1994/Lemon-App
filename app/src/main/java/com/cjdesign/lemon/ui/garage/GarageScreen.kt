@@ -139,7 +139,14 @@ fun GarageRoute(navController: NavHostController) {
                         onSetPrimary = { vm.setPrimary(vehicle) },
                         onCacheOffline = { vm.cacheOffline(vehicle) },
                         onCancelDownload = { vm.cancelOffline(vehicle.id) },
+                        onDismissDownloadError = { vm.dismissDownloadError(vehicle.id) },
                         onRemoveOffline = { removingOffline = vehicle },
+                        onOpenOffline = {
+                            val path = vehicle.manualPath
+                            if (path != null) {
+                                navController.navigate(Routes.offlineManualPath(PathUtils.encodeForNav(path)))
+                            }
+                        },
                         onOpen = {
                             val path = vehicle.manualPath
                             // Opening a manual also makes it the selected vehicle.
@@ -187,7 +194,7 @@ fun GarageRoute(navController: NavHostController) {
     if (removingOffline != null) {
         ConfirmDialog(
             title = "Remove offline copy?",
-            message = "The downloaded pages for \"${removingOffline!!.make} ${removingOffline!!.year} ${removingOffline!!.model}\" will be deleted from this device. You can download them again at any time.",
+            message = "The offline bundle for \"${removingOffline!!.make} ${removingOffline!!.year} ${removingOffline!!.model}\" will be deleted from this device. You can download it again at any time.",
             onDismiss = { removingOffline = null },
             onConfirm = {
                 vm.removeOffline(removingOffline!!)
@@ -209,7 +216,9 @@ private fun VehicleCard(
     onSetPrimary: () -> Unit,
     onCacheOffline: () -> Unit,
     onCancelDownload: () -> Unit,
+    onDismissDownloadError: () -> Unit,
     onRemoveOffline: () -> Unit,
+    onOpenOffline: () -> Unit,
     onOpen: () -> Unit,
 ) {
     // Tapping the card selects this vehicle (no navigation); the buttons
@@ -264,13 +273,27 @@ private fun VehicleCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary,
                 )
+            } else if (download != null && download.error != null) {
+                // Last attempt failed: keep the message, offer retry/dismiss.
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        download.error,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onCacheOffline) { Text("Retry") }
+                    TextButton(onClick = onDismissDownloadError) { Text("Dismiss") }
+                }
             } else if (download != null) {
-                // Offline copy is being downloaded right now.
+                // Offline bundle is being downloaded right now. The server
+                // builds the zip on the fly, so there is no total size —
+                // show bytes received (indeterminate bar).
                 Column(modifier = Modifier.fillMaxWidth()) {
                     LinearProgressIndicator()
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text(
-                            "Caching manual for offline use… ${download.pagesDone} pages",
+                            "Downloading offline copy… ${formatBytes(download.bytesDone)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.weight(1f),
@@ -287,11 +310,12 @@ private fun VehicleCard(
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        "Offline ready (${offlineInfo.pages} pages)",
+                        "Offline ready (${formatBytes(offlineInfo.sizeBytes)})",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.weight(1f),
                     )
+                    TextButton(onClick = onOpenOffline) { Text("Open offline") }
                     IconButton(onClick = onRemoveOffline) {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = "Remove offline copy")
                     }
@@ -527,4 +551,13 @@ private fun VehicleEditorDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** Human-readable byte size for download progress and offline sizes. */
+internal fun formatBytes(bytes: Long): String = when {
+    bytes <= 0 -> "0 KB"
+    bytes < 1024 -> "$bytes B"
+    bytes < 1024 * 1024 -> "${bytes / 1024} KB"
+    bytes < 1024L * 1024 * 1024 -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
+    else -> String.format("%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
 }

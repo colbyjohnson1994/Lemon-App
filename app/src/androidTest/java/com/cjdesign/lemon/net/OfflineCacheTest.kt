@@ -2,56 +2,69 @@ package com.cjdesign.lemon.net
 
 import com.cjdesign.lemon.App
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Mechanism test for the garage offline-cache feature, run on the emulator
- * against the live LEMON instance. Uses the small Cruise Control diagram
- * page (1 page + its image/stylesheet assets) so the crawl stays quick.
+ * Mechanism test for the zip-based offline download, run on the emulator.
+ * Uses the on-disk store API only (no live server): status/save/remove
+ * round trip, deterministic keys, and zip existence guarding the status.
  */
 class OfflineCacheTest {
 
-    private val cruiseControlPath =
-        "GMC/2005/Canyon%202WD%20L4-2.8L%20VIN%208/Repair%20and%20Diagnosis/Diagrams/Electrical%20Diagrams/Cruise%20Control"
+    private val manualPath = "GMC/2013/Yukon%20Denali%2C%20AWD"
 
     @Test
-    fun crawlerCachesPageAndAssetsAndOfflineStoreRoundTrips() = runBlocking {
-        // Crawl a single small page: the page AND its referenced assets land
-        // in the shared PageCache (the same cache Browse/WebView fall back to).
-        val result = ManualCrawler(App.client, App.siteParser).crawl(cruiseControlPath, maxPages = 5)
-        assertTrue("crawler should cache at least the page itself", result.pagesCached >= 1)
-        assertTrue("the page must be in the cache", App.pageCache.hasHtml(App.client.urlFor(cruiseControlPath)))
-        assertTrue(
-            "at least one asset (diagram image or stylesheet) must be cached",
-            result.urls.any { App.pageCache.getResource(it) != null },
+    fun offlineStoreRoundTrips() = runBlocking {
+        assertNull(
+            "no status before anything is saved",
+            OfflineStore.status(App.instance, manualPath),
         )
 
-        // The offline marker records the crawl; status reports it as ready.
-        OfflineStore.save(App.instance, cruiseControlPath, result.pagesCached, result.urls)
-        val info = OfflineStore.status(App.instance, cruiseControlPath)
-        assertNotNull("offline status must exist after save", info)
-        assertEquals(result.pagesCached, info!!.pages)
+        // Pretend a bundle download completed: zip on disk + marker.
+        val zip = OfflineStore.zipFile(App.instance, manualPath)
+        zip.parentFile?.mkdirs()
+        zip.writeText("fake zip content")
+        OfflineStore.save(App.instance, manualPath, zip.length())
 
-        // Removing the offline copy deletes exactly the recorded files.
-        val removed = OfflineStore.remove(App.instance, cruiseControlPath, App.pageCache)
-        assertTrue("removal should delete the cached files", removed >= 1)
-        assertNull("offline status must be gone after removal", OfflineStore.status(App.instance, cruiseControlPath))
-        assertFalse("the page file must be deleted", App.pageCache.hasHtml(App.client.urlFor(cruiseControlPath)))
+        val info = OfflineStore.status(App.instance, manualPath)
+        assertNotNull("offline status must exist after save", info)
+        assertEquals(zip.length(), info!!.sizeBytes)
+
+        // Removing deletes zip + marker and clears the status.
+        assertTrue(OfflineStore.remove(App.instance, manualPath))
+        assertFalse(zip.exists())
+        assertNull(OfflineStore.status(App.instance, manualPath))
+        assertFalse(OfflineStore.remove(App.instance, null))
     }
 
     @Test
-    fun crawlerStopsAtMaxPages() = runBlocking {
-        // A subtree crawl with a tiny cap must stop early instead of running away.
-        val result = ManualCrawler(App.client, App.siteParser).crawl(
-            "GMC/2005/Canyon%202WD%20L4-2.8L%20VIN%208",
-            maxPages = 3,
+    fun statusRequiresTheZipOnDisk() = runBlocking {
+        // A stale marker without its zip must NOT report ready (cache cleared).
+        val zip = OfflineStore.zipFile(App.instance, manualPath)
+        val marker = java.io.File(zip.parentFile, "${OfflineStore.keyFor(manualPath)}.bundle")
+        marker.parentFile?.mkdirs()
+        marker.writeText("size=1\n0\n")
+        try {
+            assertNull("marker without zip must not report offline-ready", OfflineStore.status(App.instance, manualPath))
+        } finally {
+            OfflineStore.remove(App.instance, manualPath)
+        }
+    }
+
+    @Test
+    fun keysAreStableAndPathScoped() {
+        assertEquals(
+            OfflineStore.keyFor(manualPath),
+            OfflineStore.keyFor(manualPath),
         )
-        assertTrue(result.stoppedEarly)
-        assertTrue(result.pagesCached <= 3)
+        assertTrue(
+            "different manuals must get different keys",
+            OfflineStore.keyFor(manualPath) != OfflineStore.keyFor("GMC/2013/Sierra"),
+        )
     }
 }

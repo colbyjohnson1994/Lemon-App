@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cjdesign.lemon.App
 import com.cjdesign.lemon.data.Vehicle
-import com.cjdesign.lemon.net.ManualCrawler
+import com.cjdesign.lemon.net.BundleDownloader
 import com.cjdesign.lemon.net.OfflineStore
+import com.cjdesign.lemon.util.PathUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,8 +22,10 @@ import com.cjdesign.lemon.net.DirectoryItem
 
 class GarageViewModel : ViewModel() {
 
-    /** Progress of an in-progress "save offline" download for one vehicle. */
-    data class OfflineDownload(val pagesDone: Int, val currentPage: String)
+    /** Progress of an in-progress offline bundle download for one vehicle.
+     *  [error] is non-null when the last attempt failed (the entry stays so
+     *  the card can offer a retry). */
+    data class OfflineDownload(val bytesDone: Long, val error: String? = null)
 
     private val _downloads = MutableStateFlow<Map<Long, OfflineDownload>>(emptyMap())
     val downloads: StateFlow<Map<Long, OfflineDownload>> = _downloads.asStateFlow()
@@ -122,51 +126,92 @@ class GarageViewModel : ViewModel() {
     // --- Offline caching ("save for offline use") ---
 
     /**
-     * Downloads the vehicle's whole manual (pages + diagram images) into the
-     * app's page cache, with progress updates. The Browse and WebView
-     * viewers already serve from that cache when the network is gone, so
-     * once this finishes the manual works fully offline.
+     * Downloads the vehicle's whole manual as the site's self-contained
+     * .zip bundle — the same file the website's "Download .zip for offline
+     * use" button serves — with byte-level progress. One request instead of
+     * thousands of page fetches, so the server barely notices; canceling
+     * closes the connection and the server stops generating immediately.
      */
     fun cacheOffline(vehicle: Vehicle) {
         val path = vehicle.manualPath ?: return
         if (downloadJobs.containsKey(vehicle.id)) return
-        android.util.Log.d("LemonUI", "Garage: offline cache start id=${vehicle.id} path=$path")
+        android.util.Log.d("LemonUI", "Garage: offline download start id=${vehicle.id} path=$path")
         val job = viewModelScope.launch {
-            _downloads.value = _downloads.value + (vehicle.id to OfflineDownload(0, path))
-            val result = runCatching {
-                ManualCrawler(App.client, App.siteParser).crawl(path) { progress ->
-                    _downloads.value = _downloads.value + (vehicle.id to OfflineDownload(progress.pagesDone, progress.currentPage))
-                }
+            _downloads.value = _downloads.value + (vehicle.id to OfflineDownload(0))
+            var keepErrorEntry = false
+            try {
+                OfflineStore.clearPartial(App.instance, path)
+                val bytes = downloadBundleZip(vehicle.id, path)
+                OfflineStore.save(App.instance, path, bytes)
+                _refreshTick.value += 1
+                android.util.Log.d("LemonUI", "Garage: offline download done bytes=$bytes")
+            } catch (e: CancellationException) {
+                // User pressed Cancel: the downloader already cleaned up the
+                // partial file; cancelOffline() removes the progress entry.
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("LemonUI", "Garage: offline download failed", e)
+                _downloads.value = _downloads.value +
+                    (vehicle.id to OfflineDownload(0, e.message ?: "Download failed"))
+                keepErrorEntry = true
+            } finally {
+                downloadJobs.remove(vehicle.id)
             }
-            result.fold(
-                onSuccess = {
-                    if (it.pagesCached > 0) {
-                        OfflineStore.save(App.instance, path, it.pagesCached, it.urls)
-                        // Keep the cache bounded; freshest files (this manual) survive.
-                        App.pageCache.trimIfLarge()
-                        android.util.Log.d("LemonUI", "Garage: offline cache done pages=${it.pagesCached} urls=${it.urls.size}")
-                    } else {
-                        // Nothing was fetched (e.g. offline): do NOT mark as cached.
-                        android.util.Log.w("LemonUI", "Garage: offline cache fetched nothing (network?)")
-                    }
-                },
-                onFailure = { e ->
-                    android.util.Log.e("LemonUI", "Garage: offline cache failed", e)
-                },
-            )
-            downloadJobs.remove(vehicle.id)
-            _downloads.value = _downloads.value - vehicle.id
+            if (!keepErrorEntry) _downloads.value = _downloads.value - vehicle.id
         }
         downloadJobs[vehicle.id] = job
     }
 
-    /** Stops an in-progress download; already-cached pages stay cached. */
+    /**
+     * Fetches the bundle zip. The site's bundle endpoint only accepts
+     * 3-segment vehicle paths (make/year/model); deeper manual paths (an
+     * engine subfolder) fall back to the parent model folder, whose bundle
+     * is a superset of the engine's pages.
+     */
+    private suspend fun downloadBundleZip(vehicleId: Long, manualPath: String): Long {
+        val base = App.settings.baseUrl.value
+        val target = OfflineStore.zipFile(App.instance, manualPath)
+        val attempts = mutableListOf("bundle/" + manualPath.trim('/'))
+        val segments = manualPath.split('/').filter { it.isNotEmpty() }
+        if (segments.size > 3) attempts.add("bundle/" + segments.take(3).joinToString("/"))
+
+        var lastError: Exception? = null
+        for (attempt in attempts) {
+            try {
+                return BundleDownloader.download(PathUtils.toUrl(base, attempt), target) { done ->
+                    _downloads.value = _downloads.value + (vehicleId to OfflineDownload(done))
+                }.sizeBytes
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+                // Only retry with the parent folder when this path itself
+                // wasn't found as a bundle; rate-limit/server-busy errors
+                // would just fail again (bigger bundle, same limit).
+                val notABundleHere = e is BundleDownloader.BundleException &&
+                    (e.httpCode == 404 || e.httpCode in 200..399)
+                if (!notABundleHere || attempts.size == 1) throw e
+            }
+        }
+        throw lastError ?: error("Bundle download failed")
+    }
+
+    /**
+     * Stops an in-progress download for real: the job cancellation makes the
+     * downloader disconnect mid-stream, so the server stops generating the
+     * zip right away instead of grinding on after "Cancel".
+     */
     fun cancelOffline(vehicleId: Long) {
         downloadJobs.remove(vehicleId)?.cancel()
         _downloads.value = _downloads.value - vehicleId
     }
 
-    /** Which vehicles already have an offline copy, with page counts. */
+    /** Drops a failed-download entry so the card returns to "Save offline". */
+    fun dismissDownloadError(vehicleId: Long) {
+        _downloads.value = _downloads.value - vehicleId
+    }
+
+    /** Which vehicles already have an offline bundle, with sizes. */
     suspend fun offlineStatuses(vehicles: List<Vehicle>): Map<Long, OfflineStore.Info> =
         withContext(Dispatchers.IO) {
             vehicles.mapNotNull { v ->
@@ -174,10 +219,10 @@ class GarageViewModel : ViewModel() {
             }.toMap()
         }
 
-    /** Deletes the offline copy of a vehicle's manual (the vehicle stays). */
+    /** Deletes the offline bundle of a vehicle's manual (the vehicle stays). */
     fun removeOffline(vehicle: Vehicle) {
         viewModelScope.launch {
-            OfflineStore.remove(App.instance, vehicle.manualPath, App.pageCache)
+            OfflineStore.remove(App.instance, vehicle.manualPath)
             _refreshTick.value += 1
         }
     }

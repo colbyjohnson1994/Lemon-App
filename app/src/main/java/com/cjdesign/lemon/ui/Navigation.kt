@@ -28,6 +28,7 @@ object Routes {
     const val BROWSE = "browse"
     const val BROWSE_PATH = "browse/{path}"
     const val MANUAL = "manual/{path}"
+    const val OFFLINE_MANUAL = "offline_manual/{path}"
     const val GARAGE = "garage"
     const val BOOKMARKS = "bookmarks"
     const val SEARCH = "search"
@@ -35,6 +36,7 @@ object Routes {
 
     fun browsePath(encoded: String) = "browse/$encoded"
     fun manualPath(encoded: String) = "manual/$encoded"
+    fun offlineManualPath(encoded: String) = "offline_manual/$encoded"
 }
 
 @Composable
@@ -56,6 +58,13 @@ fun LemonNavHost(navController: NavHostController, startDestination: String = Ro
         ) { entry ->
             val path = entry.arguments?.getString("path") ?: ""
             ManualRoute(navController, decodedPath = com.cjdesign.lemon.util.PathUtils.decodeFromNav(path))
+        }
+        composable(Routes.OFFLINE_MANUAL) { entry ->
+            val path = entry.arguments?.getString("path") ?: ""
+            com.cjdesign.lemon.ui.manual.OfflineManualRoute(
+                navController,
+                decodedPath = com.cjdesign.lemon.util.PathUtils.decodeFromNav(path),
+            )
         }
         composable(Routes.GARAGE) { GarageRoute(navController) }
         composable(Routes.BOOKMARKS) { BookmarksRoute(navController) }
