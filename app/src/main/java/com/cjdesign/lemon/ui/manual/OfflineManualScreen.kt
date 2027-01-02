@@ -39,8 +39,8 @@ import com.cjdesign.lemon.net.OfflineStore
 import com.cjdesign.lemon.net.ResourceMime
 import com.cjdesign.lemon.util.PathUtils
 import java.io.ByteArrayInputStream
+import java.net.URI
 import java.net.URLDecoder
-import java.net.URLEncoder
 import java.util.zip.ZipFile
 
 /**
@@ -123,13 +123,17 @@ fun OfflineManualRoute(
                         val zip = ZipFile(zipFile)
                         zipHolder.value = zip
 
-                        // Single base folder holding the whole site (the site
-                        // generator puts everything under the car's name).
-                        val baseFolder = detectBaseFolder(zip)
+                        // The site generator nests the whole site under one
+                        // folder ("Year Make Model"); its root page is that
+                        // folder's index.html. Find that folder so the
+                        // fabricated URL space maps 1:1 onto zip entries.
+                        val rootFolder = detectSiteRoot(zip)
                         val key = OfflineStore.keyFor(decodedPath)
-                        val prefix = "https://offline.lemon.app/$key/"
-                        val encodedBase = URLEncoder.encode(baseFolder, "UTF-8")
-                        val startUrl = "$prefix$encodedBase/"
+                        // Encoded prefix for loadUrl (spaces -> %20 etc.).
+                        val prefix = URI("https", "offline.lemon.app", "/$key/$rootFolder", null).toString()
+                        // Raw prefix for matching decoded request URLs.
+                        val prefixRaw = "https://offline.lemon.app/$key/$rootFolder"
+                        val startUrl = prefix
 
                         webViewClient = object : WebViewClient() {
                             override fun shouldInterceptRequest(
@@ -137,16 +141,15 @@ fun OfflineManualRoute(
                                 request: WebResourceRequest,
                             ): WebResourceResponse? {
                                 val url = request.url.toString()
-                                if (!url.startsWith(prefix)) return null // not ours: let it fail (offline)
-                                val rel = URLDecoder.decode(url.removePrefix(prefix), "UTF-8")
-                                    .trimStart('/')
+                                val decodedUrl = runCatching { URLDecoder.decode(url, "UTF-8") }
+                                    .getOrDefault(url)
+                                if (!decodedUrl.startsWith(prefixRaw)) return null // not ours: let it fail (offline)
+                                // Path inside the site (the base folder is NOT
+                                // re-added: it is already part of prefixRaw).
+                                val rel = decodedUrl.removePrefix(prefixRaw).trimStart('/')
                                 val entryName = when {
-                                    rel.isEmpty() || rel.endsWith("/") -> {
-                                        val dir = if (baseFolder.isEmpty()) rel else "$baseFolder/$rel"
-                                        dir + "index.html"
-                                    }
-                                    baseFolder.isEmpty() -> rel
-                                    else -> "$baseFolder/$rel"
+                                    rel.isEmpty() || rel.endsWith("/") -> "$rootFolder${rel}index.html"
+                                    else -> "$rootFolder$rel"
                                 }
                                 val entry = zip.getEntry(entryName)
                                     ?: return notFound(url)
@@ -167,7 +170,7 @@ fun OfflineManualRoute(
                             }
                         }
 
-                        android.util.Log.d("LemonUI", "OfflineManual load url=$startUrl base=$baseFolder")
+                        android.util.Log.d("LemonUI", "OfflineManual load url=$startUrl root=$rootFolder")
                         loadUrl(startUrl)
                     }
                 },
@@ -183,21 +186,35 @@ fun OfflineManualRoute(
 }
 
 /**
- * The bundle zip contains exactly one top-level folder (the car's name);
- * everything the site links to lives under it. Returns "" for unexpected
- * layouts (entries at the zip root), in which case entry names are used
- * as-is.
+ * The site root folder inside the bundle zip, with a trailing "/" ("" when
+ * entries sit at the zip root). The generator nests everything under one
+ * folder ("Year Make Model") whose root page is index.html, so we locate the
+ * shallowest index.html entry and use its parent directory. Falls back to the
+ * single top-level folder when no index.html exists.
  */
-private fun detectBaseFolder(zip: ZipFile): String {
+private fun detectSiteRoot(zip: ZipFile): String {
     val entries = zip.entries()
-    var base: String? = null
+    var root: String? = null
+    var rootDepth = Int.MAX_VALUE
     while (entries.hasMoreElements()) {
         val name = entries.nextElement().name
-        val top = name.substringBefore('/')
-        if (base == null) base = top
-        else if (top != base) return ""
+        if (!name.endsWith("index.html")) continue
+        val parent = name.removeSuffix("index.html") // keeps the trailing '/'
+        val depth = parent.count { it == '/' }
+        if (depth < rootDepth) {
+            rootDepth = depth
+            root = parent
+        }
     }
-    return base ?: ""
+    if (root != null) return root
+    // Fallback: everything under one top-level folder.
+    val entries2 = zip.entries()
+    var top: String? = null
+    while (entries2.hasMoreElements()) {
+        val t = entries2.nextElement().name.substringBefore('/')
+        if (top == null) top = t else if (t != top) return ""
+    }
+    return if (top != null && zip.getEntry("$top/index.html") != null) "$top/" else ""
 }
 
 private fun notFound(url: String): WebResourceResponse = WebResourceResponse(
