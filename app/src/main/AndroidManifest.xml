@@ -3,11 +3,14 @@
 
     <!-- The only permissions this app needs: it fetches manual pages over HTTP(S),
          offers self-update from GitHub Releases (the user still confirms
-         every install in the system installer), and posts download-progress
-         and update notifications (Android 13+ asks at runtime). -->
+         every install in the system installer), posts download-progress
+         and update notifications (Android 13+ asks at runtime), and keeps
+         offline downloads alive in a dataSync foreground service. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
         android:name=".LemonApp"
@@ -39,6 +42,13 @@
         <receiver
             android:name=".net.DownloadCancelReceiver"
             android:exported="false" />
+        <!-- Keeps offline bundle downloads running while the app is
+             minimized (dataSync foreground service, Android 14+ requires
+             the type + matching permission). -->
+        <service
+            android:name=".net.DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <!-- Serves downloaded update APKs to the system package installer. -->
         <provider
             android:name="androidx.core.content.FileProvider"

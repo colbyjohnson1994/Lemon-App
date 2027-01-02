@@ -30,7 +30,7 @@ object Notifications {
     /** App-update availability. */
     const val CHANNEL_UPDATES = "updates"
 
-    private const val ID_DOWNLOAD_PROGRESS = 1001
+    const val ID_DOWNLOAD_PROGRESS = 1001
     private const val ID_DOWNLOAD_RESULT = 1002
     private const val ID_UPDATE_AVAILABLE = 1003
 
@@ -62,7 +62,16 @@ object Notifications {
      * Cancel action wired to the download manager.
      */
     fun showDownloadProgress(context: Context, vehicleId: Long, label: String, bytesDone: Long) {
-        val notification = NotificationCompat.Builder(context, CHANNEL_DOWNLOADS)
+        post(context, ID_DOWNLOAD_PROGRESS, buildProgressNotification(context, vehicleId, label, bytesDone))
+    }
+
+    /**
+     * Builds (without posting) the ongoing progress notification. Used both
+     * for live updates and as the foreground-service notification so the two
+     * never diverge.
+     */
+    fun buildProgressNotification(context: Context, vehicleId: Long, label: String, bytesDone: Long): Notification =
+        NotificationCompat.Builder(context, CHANNEL_DOWNLOADS)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("Saving $label")
             .setContentText("${formatBytes(bytesDone)} saved…")
@@ -71,8 +80,6 @@ object Notifications {
             .setShowWhen(false)
             .addAction(0, "Cancel", cancelIntent(context, vehicleId))
             .build()
-        post(context, ID_DOWNLOAD_PROGRESS, notification)
-    }
 
     /** Final notification after a download succeeds; tapping opens the app. */
     fun showDownloadComplete(context: Context, label: String) {

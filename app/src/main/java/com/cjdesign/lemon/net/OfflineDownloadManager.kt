@@ -1,5 +1,7 @@
 package com.cjdesign.lemon.net
 
+import android.content.Intent
+import androidx.core.content.ContextCompat
 import com.cjdesign.lemon.App
 import com.cjdesign.lemon.util.Notifications
 import com.cjdesign.lemon.util.PathUtils
@@ -14,10 +16,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * App-scoped owner of offline bundle downloads, so they keep running when
- * the user leaves the Garage screen or backgrounds the app. Each active
- * download drives a live progress notification; completion and failure get
- * their own one-shot notifications.
+ * Owner of offline bundle downloads, so they keep running when the user
+ * leaves the Garage screen or backgrounds the app: while any download is
+ * active, [DownloadService] runs as a dataSync foreground service (which is
+ * what keeps the process and its network connection alive in the
+ * background). Each active download drives a live progress notification;
+ * completion and failure get their own one-shot notifications.
  *
  * The Garage screen observes [states] and renders the same info inline.
  */
@@ -43,6 +47,9 @@ object OfflineDownloadManager {
     /** True while a download for this vehicle is actually running. */
     fun isActive(vehicleId: Long): Boolean = jobs.containsKey(vehicleId)
 
+    /** True while any download is running (gates the foreground service). */
+    fun hasActiveDownloads(): Boolean = jobs.isNotEmpty()
+
     /** Starts (or ignores a duplicate of) the bundle download for one vehicle. */
     fun start(vehicleId: Long, manualPath: String, label: String) {
         if (manualPath.isEmpty() || jobs.containsKey(vehicleId)) return
@@ -51,6 +58,14 @@ object OfflineDownloadManager {
         android.util.Log.d("LemonUI", "Offline download start id=$vehicleId path=$manualPath")
         _states.value = _states.value + (vehicleId to DownloadState(label, 0))
         Notifications.showDownloadProgress(context, vehicleId, label, 0)
+        // Promote the process to a dataSync foreground service so the
+        // download survives the app being minimized.
+        ContextCompat.startForegroundService(
+            context,
+            Intent(context, DownloadService::class.java)
+                .putExtra(DownloadCancelReceiver.EXTRA_VEHICLE_ID, vehicleId)
+                .putExtra(DownloadService.EXTRA_LABEL, label),
+        )
 
         val job = scope.launch {
             var keepErrorEntry = false
@@ -77,6 +92,7 @@ object OfflineDownloadManager {
                 keepErrorEntry = true
             } finally {
                 jobs.remove(vehicleId)
+                stopServiceIfIdle()
             }
             if (!keepErrorEntry) _states.value = _states.value - vehicleId
         }
@@ -92,6 +108,7 @@ object OfflineDownloadManager {
         jobs.remove(vehicleId)?.cancel()
         _states.value = _states.value - vehicleId
         Notifications.cancelDownloadNotification(App.instance)
+        stopServiceIfIdle()
     }
 
     /** Drops a failed-download entry so the card returns to "Save offline". */
@@ -105,6 +122,15 @@ object OfflineDownloadManager {
         scope.launch {
             OfflineStore.remove(App.instance, manualPath)
             _refreshTick.value += 1
+        }
+    }
+
+    /** Stops the foreground service once no downloads are in flight. */
+    private fun stopServiceIfIdle() {
+        if (jobs.isEmpty()) {
+            runCatching {
+                App.instance.stopService(Intent(App.instance, DownloadService::class.java))
+            }
         }
     }
 
