@@ -1,7 +1,10 @@
-﻿## LEMON Manuals v1.8.0
+﻿## LEMON Manuals v1.9.0
 
 ### Changes
 
+- chore: bump version to 1.9.0 (15) (705af76)
+- feat(notifications): background offline downloads with live progress + update alerts (03c2731)
+- docs: release notes for v1.8.0 (d86d54f)
 - chore: bump version to 1.8.0 (14) (5441f50)
 - feat(offline): download the site's zip bundle instead of crawling pages (217c0bd)
 - feat(theme): add color palette picker with four brand palettes (e3ccf4a)
@@ -19,10 +22,7 @@
 - feat: cache garage vehicles for offline use (ed5eb28)
 - fix: render diagram pages in WebView instead of text-only tree (4fb6268)
 - fix: keep slashes inside folder names and follow site redirects (c807dc2)
-- fix: make Browse selectors work end-to-end and render diagrams (b3ac666)
-- feat: dropdown-driven Browse with collapsible manual tree (5825aea)
-- fix: keep model context when picking year-page vehicles (bfa785d)
 
 ### Assets
-- LEMON-Manuals-v1.8.0.apk - installable release APK (signed)
-- LEMON-Manuals-v1.8.0.aab - Android App Bundle for Play Store uploads
+- LEMON-Manuals-v1.9.0.apk - installable release APK (signed)
+- LEMON-Manuals-v1.9.0.aab - Android App Bundle for Play Store uploads
