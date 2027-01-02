@@ -25,8 +25,8 @@ android {
         applicationId = "com.cjdesign.lemon"
         minSdk = 28
         targetSdk = 37
-        versionCode = 14
-        versionName = "1.8.0"
+        versionCode = 15
+        versionName = "1.9.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
