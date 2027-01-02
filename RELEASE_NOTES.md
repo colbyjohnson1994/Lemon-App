@@ -1,7 +1,11 @@
-﻿## LEMON Manuals v1.7.0
+﻿## LEMON Manuals v1.8.0
 
 ### Changes
 
+- chore: bump version to 1.8.0 (14) (5441f50)
+- feat(offline): download the site's zip bundle instead of crawling pages (217c0bd)
+- feat(theme): add color palette picker with four brand palettes (e3ccf4a)
+- docs: release notes for v1.7.0 (92adeff)
 - chore: bump version to 1.7.0 (13) (6d02510)
 - feat: brand color theme from the LEMON site palette (42bb803)
 - fix: change-vehicle dialog stays open until a full manual is picked (9824dd5)
@@ -18,11 +22,7 @@
 - fix: make Browse selectors work end-to-end and render diagrams (b3ac666)
 - feat: dropdown-driven Browse with collapsible manual tree (5825aea)
 - fix: keep model context when picking year-page vehicles (bfa785d)
-- feat: GitHub Releases auto-update, fix CI signing (3c38afa)
-- feat: dropdown vehicle selection and configurable LEMON instance (1c54bc1)
-- docs: update README with release script, site parsing notes, test results (fdbb504)
-- chore: make gradlew executable for Linux CI (6848c5a)
 
 ### Assets
-- LEMON-Manuals-v1.7.0.apk - installable release APK (signed)
-- LEMON-Manuals-v1.7.0.aab - Android App Bundle for Play Store uploads
+- LEMON-Manuals-v1.8.0.apk - installable release APK (signed)
+- LEMON-Manuals-v1.8.0.aab - Android App Bundle for Play Store uploads
