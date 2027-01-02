@@ -30,14 +30,38 @@ import com.cjdesign.lemon.ui.updates.UpdateDialog
 import com.cjdesign.lemon.vm.UpdateManager
 
 class MainActivity : ComponentActivity() {
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+        ) { /* Denied: notifications just stay off; nothing else to do. */ }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        askNotificationPermissionOnce()
         setContent {
             LemonTheme {
                 AppShell()
             }
         }
+    }
+
+    /**
+     * Android 13+ requires runtime permission for notifications (used by
+     * download progress and update alerts). Ask once — if the user denies,
+     * never prompt again; they can enable it in system settings.
+     */
+    private fun askNotificationPermissionOnce() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+            this, android.Manifest.permission.POST_NOTIFICATIONS
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted) return
+        val prefs = getSharedPreferences("notifications_prompted", MODE_PRIVATE)
+        if (prefs.getBoolean("asked", false)) return
+        prefs.edit().putBoolean("asked", true).apply()
+        notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 }
 

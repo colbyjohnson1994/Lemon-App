@@ -4,16 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cjdesign.lemon.App
 import com.cjdesign.lemon.data.Vehicle
-import com.cjdesign.lemon.net.BundleDownloader
+import com.cjdesign.lemon.net.OfflineDownloadManager
 import com.cjdesign.lemon.net.OfflineStore
-import com.cjdesign.lemon.util.PathUtils
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,18 +23,22 @@ class GarageViewModel : ViewModel() {
      *  the card can offer a retry). */
     data class OfflineDownload(val bytesDone: Long, val error: String? = null)
 
-    private val _downloads = MutableStateFlow<Map<Long, OfflineDownload>>(emptyMap())
-    val downloads: StateFlow<Map<Long, OfflineDownload>> = _downloads.asStateFlow()
-
-    private val downloadJobs = mutableMapOf<Long, Job>()
+    /**
+     * Live download progress, owned by the app-scoped [OfflineDownloadManager]
+     * so downloads keep running (with a progress notification) even when the
+     * Garage screen is not in view.
+     */
+    val downloads: StateFlow<Map<Long, OfflineDownload>> =
+        OfflineDownloadManager.states
+            .map { states -> states.mapValues { (_, s) -> OfflineDownload(s.bytesDone, s.error) } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /**
      * Bumped whenever offline-cache state changes outside of an active
      * download (e.g. removing a copy), so the Garage screen re-checks
      * statuses. Without this the card would keep showing stale info.
      */
-    private val _refreshTick = MutableStateFlow(0)
-    val refreshTick: StateFlow<Int> = _refreshTick.asStateFlow()
+    val refreshTick: StateFlow<Int> = OfflineDownloadManager.refreshTick
 
     /** One selectable option from the site (label shown to the user + site path). */
     data class SiteOption(val label: String, val sitePath: String)
@@ -131,69 +131,15 @@ class GarageViewModel : ViewModel() {
      * use" button serves — with byte-level progress. One request instead of
      * thousands of page fetches, so the server barely notices; canceling
      * closes the connection and the server stops generating immediately.
+     *
+     * The download itself lives in [OfflineDownloadManager] (app-scoped), so
+     * it survives leaving the Garage screen and shows a live progress
+     * notification while it runs.
      */
     fun cacheOffline(vehicle: Vehicle) {
         val path = vehicle.manualPath ?: return
-        if (downloadJobs.containsKey(vehicle.id)) return
-        android.util.Log.d("LemonUI", "Garage: offline download start id=${vehicle.id} path=$path")
-        val job = viewModelScope.launch {
-            _downloads.value = _downloads.value + (vehicle.id to OfflineDownload(0))
-            var keepErrorEntry = false
-            try {
-                OfflineStore.clearPartial(App.instance, path)
-                val bytes = downloadBundleZip(vehicle.id, path)
-                OfflineStore.save(App.instance, path, bytes)
-                _refreshTick.value += 1
-                android.util.Log.d("LemonUI", "Garage: offline download done bytes=$bytes")
-            } catch (e: CancellationException) {
-                // User pressed Cancel: the downloader already cleaned up the
-                // partial file; cancelOffline() removes the progress entry.
-                throw e
-            } catch (e: Exception) {
-                android.util.Log.e("LemonUI", "Garage: offline download failed", e)
-                _downloads.value = _downloads.value +
-                    (vehicle.id to OfflineDownload(0, e.message ?: "Download failed"))
-                keepErrorEntry = true
-            } finally {
-                downloadJobs.remove(vehicle.id)
-            }
-            if (!keepErrorEntry) _downloads.value = _downloads.value - vehicle.id
-        }
-        downloadJobs[vehicle.id] = job
-    }
-
-    /**
-     * Fetches the bundle zip. The site's bundle endpoint only accepts
-     * 3-segment vehicle paths (make/year/model); deeper manual paths (an
-     * engine subfolder) fall back to the parent model folder, whose bundle
-     * is a superset of the engine's pages.
-     */
-    private suspend fun downloadBundleZip(vehicleId: Long, manualPath: String): Long {
-        val base = App.settings.baseUrl.value
-        val target = OfflineStore.zipFile(App.instance, manualPath)
-        val attempts = mutableListOf("bundle/" + manualPath.trim('/'))
-        val segments = manualPath.split('/').filter { it.isNotEmpty() }
-        if (segments.size > 3) attempts.add("bundle/" + segments.take(3).joinToString("/"))
-
-        var lastError: Exception? = null
-        for (attempt in attempts) {
-            try {
-                return BundleDownloader.download(PathUtils.toUrl(base, attempt), target) { done ->
-                    _downloads.value = _downloads.value + (vehicleId to OfflineDownload(done))
-                }.sizeBytes
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                lastError = e
-                // Only retry with the parent folder when this path itself
-                // wasn't found as a bundle; rate-limit/server-busy errors
-                // would just fail again (bigger bundle, same limit).
-                val notABundleHere = e is BundleDownloader.BundleException &&
-                    (e.httpCode == 404 || e.httpCode in 200..399)
-                if (!notABundleHere || attempts.size == 1) throw e
-            }
-        }
-        throw lastError ?: error("Bundle download failed")
+        val label = "${vehicle.year} ${vehicle.make} ${vehicle.model}"
+        OfflineDownloadManager.start(vehicle.id, path, label)
     }
 
     /**
@@ -202,13 +148,12 @@ class GarageViewModel : ViewModel() {
      * zip right away instead of grinding on after "Cancel".
      */
     fun cancelOffline(vehicleId: Long) {
-        downloadJobs.remove(vehicleId)?.cancel()
-        _downloads.value = _downloads.value - vehicleId
+        OfflineDownloadManager.cancel(vehicleId)
     }
 
     /** Drops a failed-download entry so the card returns to "Save offline". */
     fun dismissDownloadError(vehicleId: Long) {
-        _downloads.value = _downloads.value - vehicleId
+        OfflineDownloadManager.dismissError(vehicleId)
     }
 
     /** Which vehicles already have an offline bundle, with sizes. */
@@ -221,10 +166,7 @@ class GarageViewModel : ViewModel() {
 
     /** Deletes the offline bundle of a vehicle's manual (the vehicle stays). */
     fun removeOffline(vehicle: Vehicle) {
-        viewModelScope.launch {
-            OfflineStore.remove(App.instance, vehicle.manualPath)
-            _refreshTick.value += 1
-        }
+        OfflineDownloadManager.removeOffline(vehicle.manualPath)
     }
 
     companion object {

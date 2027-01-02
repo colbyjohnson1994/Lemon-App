@@ -64,6 +64,7 @@ import com.cjdesign.lemon.ui.Routes
 import com.cjdesign.lemon.ui.common.ConfirmDialog
 import com.cjdesign.lemon.ui.common.SiteDropdown
 import com.cjdesign.lemon.util.PathUtils
+import com.cjdesign.lemon.util.formatBytes
 import com.cjdesign.lemon.vm.GarageViewModel
 import com.cjdesign.lemon.vm.SessionViewModel
 import kotlinx.coroutines.launch
@@ -551,13 +552,4 @@ private fun VehicleEditorDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
-}
-
-/** Human-readable byte size for download progress and offline sizes. */
-internal fun formatBytes(bytes: Long): String = when {
-    bytes <= 0 -> "0 KB"
-    bytes < 1024 -> "$bytes B"
-    bytes < 1024 * 1024 -> "${bytes / 1024} KB"
-    bytes < 1024L * 1024 * 1024 -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
-    else -> String.format("%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
 }

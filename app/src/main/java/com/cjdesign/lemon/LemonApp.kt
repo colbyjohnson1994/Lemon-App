@@ -29,6 +29,8 @@ class LemonApp : Application() {
     override fun onCreate() {
         super.onCreate()
         App.instance = this
+        // Create notification channels up front (download progress + update alerts).
+        com.cjdesign.lemon.util.Notifications.ensureChannels(this)
         // Politely check GitHub Releases for a newer version once per launch.
         App.updateManager.checkOnLaunch()
     }

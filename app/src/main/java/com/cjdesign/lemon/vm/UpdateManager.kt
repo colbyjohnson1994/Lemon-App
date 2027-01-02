@@ -79,6 +79,13 @@ class UpdateManager(private val context: Context) {
                     } else if (isNewer(info.version, BuildConfig.VERSION_NAME)) {
                         android.util.Log.d("LemonUI", "Update check: newer version ${info.version} available")
                         _state.value = State.Available(info)
+                        // Notify outside the app too, so the user learns about
+                        // the update even when they never reopen LEMON. One
+                        // notification per release per install.
+                        com.cjdesign.lemon.util.Notifications.ensureChannels(context)
+                        com.cjdesign.lemon.util.Notifications.showUpdateAvailable(
+                            context, info.version, info.htmlUrl,
+                        )
                     } else {
                         android.util.Log.d("LemonUI", "Update check: up to date (latest ${info.version})")
                         _state.value = State.UpToDate(info.version)
