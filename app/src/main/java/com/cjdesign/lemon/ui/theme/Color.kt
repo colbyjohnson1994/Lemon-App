@@ -2,67 +2,279 @@ package com.cjdesign.lemon.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Brand palette taken from the LEMON site itself (lemon.cjdesign.page):
-// amber accent on near-black in dark mode, burnt amber on white in light
-// mode. The tertiary leans lemon-olive as a nod to the app's name — it
-// tints accents like the garage CHARM/LEMON chips.
+/**
+ * Brand color palettes, one per [com.cjdesign.lemon.data.ColorPaletteId].
+ *
+ * Each palette is a pair of [SchemeRoles] (light + dark) covering the 20
+ * roles the app actually styles with; error colors come from the Material 3
+ * defaults. The default LEMON palette is modeled on the LEMON site's own
+ * colors: amber accent on near-black in dark mode, burnt amber on warm paper
+ * in light mode, with a lemon-olive tertiary as a nod to the app's name.
+ */
+data class SchemeRoles(
+    val primary: Color,
+    val onPrimary: Color,
+    val primaryContainer: Color,
+    val onPrimaryContainer: Color,
+    val secondary: Color,
+    val onSecondary: Color,
+    val secondaryContainer: Color,
+    val onSecondaryContainer: Color,
+    val tertiary: Color,
+    val onTertiary: Color,
+    val tertiaryContainer: Color,
+    val onTertiaryContainer: Color,
+    val background: Color,
+    val onBackground: Color,
+    val surface: Color,
+    val onSurface: Color,
+    val surfaceVariant: Color,
+    val onSurfaceVariant: Color,
+    val outline: Color,
+    val outlineVariant: Color,
+)
 
-// ---- Light: warm paper + burnt amber (site light-theme links #b45309) ----
-val LightPrimary = Color(0xFFB45309)
-val LightOnPrimary = Color(0xFFFFFFFF)
-val LightPrimaryContainer = Color(0xFFFFDCC2)
-val LightOnPrimaryContainer = Color(0xFF3B1A00)
+data class ColorPalette(
+    val id: com.cjdesign.lemon.data.ColorPaletteId,
+    val label: String,
+    /** Short swatch colors for the picker UI (accent + supporting tone). */
+    val swatchPrimary: Color,
+    val swatchTertiary: Color,
+    val light: SchemeRoles,
+    val dark: SchemeRoles,
+)
 
-val LightSecondary = Color(0xFF77593E)
-val LightOnSecondary = Color(0xFFFFFFFF)
-val LightSecondaryContainer = Color(0xFFF7DFC6)
-val LightOnSecondaryContainer = Color(0xFF2C1A05)
+// ---------------------------------------------------------------------------
+// LEMON (default): burnt amber on warm paper / amber on site near-black.
+// ---------------------------------------------------------------------------
+val LemonLight = SchemeRoles(
+    primary = Color(0xFFB45309),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFFFDCC2),
+    onPrimaryContainer = Color(0xFF3B1A00),
+    secondary = Color(0xFF77593E),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFF7DFC6),
+    onSecondaryContainer = Color(0xFF2C1A05),
+    tertiary = Color(0xFF5A6B00),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFE4EFA6),
+    onTertiaryContainer = Color(0xFF1B2100),
+    background = Color(0xFFFFFBF5),
+    onBackground = Color(0xFF201A14),
+    surface = Color(0xFFFFFBF5),
+    onSurface = Color(0xFF201A14),
+    surfaceVariant = Color(0xFFF1E0D1),
+    onSurfaceVariant = Color(0xFF51443A),
+    outline = Color(0xFF857466),
+    outlineVariant = Color(0xFFD5C3B4),
+)
 
-val LightTertiary = Color(0xFF5A6B00)
-val LightOnTertiary = Color(0xFFFFFFFF)
-val LightTertiaryContainer = Color(0xFFE4EFA6)
-val LightOnTertiaryContainer = Color(0xFF1B2100)
+val LemonDark = SchemeRoles(
+    primary = Color(0xFFFFB86B),
+    onPrimary = Color(0xFF4D2600),
+    primaryContainer = Color(0xFF6E3900),
+    onPrimaryContainer = Color(0xFFFFDCC2),
+    secondary = Color(0xFFE5C19E),
+    onSecondary = Color(0xFF412D10),
+    secondaryContainer = Color(0xFF5A4327),
+    onSecondaryContainer = Color(0xFFF7E0C3),
+    tertiary = Color(0xFFC2CE36),
+    onTertiary = Color(0xFF2C3300),
+    tertiaryContainer = Color(0xFF465100),
+    onTertiaryContainer = Color(0xFFDEEC99),
+    background = Color(0xFF0D0D0D),
+    onBackground = Color(0xFFE8E8E8),
+    surface = Color(0xFF141414),
+    onSurface = Color(0xFFE8E8E8),
+    surfaceVariant = Color(0xFF3B332B),
+    onSurfaceVariant = Color(0xFFD8C2B0),
+    outline = Color(0xFF9C8F85),
+    outlineVariant = Color(0xFF4E443C),
+)
 
-val LightBackground = Color(0xFFFFFBF5)
-val LightOnBackground = Color(0xFF201A14)
-val LightSurface = Color(0xFFFFFBF5)
-val LightOnSurface = Color(0xFF201A14)
-val LightSurfaceVariant = Color(0xFFF1E0D1)
-val LightOnSurfaceVariant = Color(0xFF51443A)
-val LightOutline = Color(0xFF857466)
-val LightOutlineVariant = Color(0xFFD5C3B4)
+// ---------------------------------------------------------------------------
+// OCEAN: calm blue with a seafoam tertiary.
+// ---------------------------------------------------------------------------
+val OceanLight = SchemeRoles(
+    primary = Color(0xFF1A66C2),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD5E3FF),
+    onPrimaryContainer = Color(0xFF001B3F),
+    secondary = Color(0xFF545F71),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFD8E3F8),
+    onSecondaryContainer = Color(0xFF111C2B),
+    tertiary = Color(0xFF356560),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFB8EBE4),
+    onTertiaryContainer = Color(0xFF00201E),
+    background = Color(0xFFFBFCFF),
+    onBackground = Color(0xFF1A1C1E),
+    surface = Color(0xFFFBFCFF),
+    onSurface = Color(0xFF1A1C1E),
+    surfaceVariant = Color(0xFFE0E2EC),
+    onSurfaceVariant = Color(0xFF44474E),
+    outline = Color(0xFF74777F),
+    outlineVariant = Color(0xFFC4C6D0),
+)
 
-val LightError = Color(0xFFB3261E)
-val LightOnError = Color(0xFFFFFFFF)
-val LightErrorContainer = Color(0xFFF9DEDC)
-val LightOnErrorContainer = Color(0xFF410E0B)
+val OceanDark = SchemeRoles(
+    primary = Color(0xFFA4C9FF),
+    onPrimary = Color(0xFF00305F),
+    primaryContainer = Color(0xFF004787),
+    onPrimaryContainer = Color(0xFFD5E3FF),
+    secondary = Color(0xFFBCC7DB),
+    onSecondary = Color(0xFF263141),
+    secondaryContainer = Color(0xFF3C4858),
+    onSecondaryContainer = Color(0xFFD8E3F8),
+    tertiary = Color(0xFF9ECFC8),
+    onTertiary = Color(0xFF003733),
+    tertiaryContainer = Color(0xFF1C4E49),
+    onTertiaryContainer = Color(0xFFB8EBE4),
+    background = Color(0xFF111418),
+    onBackground = Color(0xFFE1E2E5),
+    surface = Color(0xFF191C20),
+    onSurface = Color(0xFFE1E2E5),
+    surfaceVariant = Color(0xFF44474E),
+    onSurfaceVariant = Color(0xFFC4C6D0),
+    outline = Color(0xFF8E9099),
+    outlineVariant = Color(0xFF44474E),
+)
 
-// ---- Dark: site near-black (#0d0d0d / #141414) + amber (#ff9f43) ----
-val DarkPrimary = Color(0xFFFFB86B)
-val DarkOnPrimary = Color(0xFF4D2600)
-val DarkPrimaryContainer = Color(0xFF6E3900)
-val DarkOnPrimaryContainer = Color(0xFFFFDCC2)
+// ---------------------------------------------------------------------------
+// FOREST: deep green with a moss tertiary.
+// ---------------------------------------------------------------------------
+val ForestLight = SchemeRoles(
+    primary = Color(0xFF2F6B33),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFB3F0B0),
+    onPrimaryContainer = Color(0xFF002204),
+    secondary = Color(0xFF52634F),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFD5E8CF),
+    onSecondaryContainer = Color(0xFF101F10),
+    tertiary = Color(0xFF556232),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFDCE8B4),
+    onTertiaryContainer = Color(0xFF161E00),
+    background = Color(0xFFFBFDF6),
+    onBackground = Color(0xFF1A1C19),
+    surface = Color(0xFFFBFDF6),
+    onSurface = Color(0xFF1A1C19),
+    surfaceVariant = Color(0xFFE1E4D9),
+    onSurfaceVariant = Color(0xFF444841),
+    outline = Color(0xFF757870),
+    outlineVariant = Color(0xFFC5C8BE),
+)
 
-val DarkSecondary = Color(0xFFE5C19E)
-val DarkOnSecondary = Color(0xFF412D10)
-val DarkSecondaryContainer = Color(0xFF5A4327)
-val DarkOnSecondaryContainer = Color(0xFFF7E0C3)
+val ForestDark = SchemeRoles(
+    primary = Color(0xFF98D99C),
+    onPrimary = Color(0xFF00390B),
+    primaryContainer = Color(0xFF16501F),
+    onPrimaryContainer = Color(0xFFB3F0B0),
+    secondary = Color(0xFFBACCB4),
+    onSecondary = Color(0xFF253422),
+    secondaryContainer = Color(0xFF3B4B38),
+    onSecondaryContainer = Color(0xFFD5E8CF),
+    tertiary = Color(0xFFBCCCA9),
+    onTertiary = Color(0xFF283009),
+    tertiaryContainer = Color(0xFF3E4A1D),
+    onTertiaryContainer = Color(0xFFDCE8B4),
+    background = Color(0xFF11140F),
+    onBackground = Color(0xFFE1E4DD),
+    surface = Color(0xFF191C17),
+    onSurface = Color(0xFFE1E4DD),
+    surfaceVariant = Color(0xFF444841),
+    onSurfaceVariant = Color(0xFFC5C8BE),
+    outline = Color(0xFF8F9289),
+    outlineVariant = Color(0xFF444841),
+)
 
-val DarkTertiary = Color(0xFFC2CE36)
-val DarkOnTertiary = Color(0xFF2C3300)
-val DarkTertiaryContainer = Color(0xFF465100)
-val DarkOnTertiaryContainer = Color(0xFFDEEC99)
+// ---------------------------------------------------------------------------
+// BERRY: plum with a warm gold tertiary.
+// ---------------------------------------------------------------------------
+val BerryLight = SchemeRoles(
+    primary = Color(0xFF8F4D63),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFFFD9E2),
+    onPrimaryContainer = Color(0xFF3B081F),
+    secondary = Color(0xFF6F5660),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFFAD9E4),
+    onSecondaryContainer = Color(0xFF28141D),
+    tertiary = Color(0xFF8B5000),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFFFDCC1),
+    onTertiaryContainer = Color(0xFF2E1500),
+    background = Color(0xFFFFFBFF),
+    onBackground = Color(0xFF201A1C),
+    surface = Color(0xFFFFFBFF),
+    onSurface = Color(0xFF201A1C),
+    surfaceVariant = Color(0xFFF0DFE4),
+    onSurfaceVariant = Color(0xFF4F4448),
+    outline = Color(0xFF817478),
+    outlineVariant = Color(0xFFD2C3C7),
+)
 
-val DarkBackground = Color(0xFF0D0D0D)
-val DarkOnBackground = Color(0xFFE8E8E8)
-val DarkSurface = Color(0xFF141414)
-val DarkOnSurface = Color(0xFFE8E8E8)
-val DarkSurfaceVariant = Color(0xFF3B332B)
-val DarkOnSurfaceVariant = Color(0xFFD8C2B0)
-val DarkOutline = Color(0xFF9C8F85)
-val DarkOutlineVariant = Color(0xFF4E443C)
+val BerryDark = SchemeRoles(
+    primary = Color(0xFFF2B2C4),
+    onPrimary = Color(0xFF54143B),
+    primaryContainer = Color(0xFF72364C),
+    onPrimaryContainer = Color(0xFFFFD9E2),
+    secondary = Color(0xFFDCC0CA),
+    onSecondary = Color(0xFF3E2831),
+    secondaryContainer = Color(0xFF553F48),
+    onSecondaryContainer = Color(0xFFFAD9E4),
+    tertiary = Color(0xFFF7BA7A),
+    onTertiary = Color(0xFF4A2800),
+    tertiaryContainer = Color(0xFF6A3C00),
+    onTertiaryContainer = Color(0xFFFFDCC1),
+    background = Color(0xFF1A1114),
+    onBackground = Color(0xFFEBE0E3),
+    surface = Color(0xFF22191C),
+    onSurface = Color(0xFFEBE0E3),
+    surfaceVariant = Color(0xFF4F4448),
+    onSurfaceVariant = Color(0xFFD2C3C7),
+    outline = Color(0xFF9D8E92),
+    outlineVariant = Color(0xFF4F4448),
+)
 
-val DarkError = Color(0xFFF2B8B5)
-val DarkOnError = Color(0xFF601410)
-val DarkErrorContainer = Color(0xFF8C1D18)
-val DarkOnErrorContainer = Color(0xFFF9DEDC)
+/** All palettes in picker order. */
+val Palettes: List<ColorPalette> = listOf(
+    ColorPalette(
+        id = com.cjdesign.lemon.data.ColorPaletteId.LEMON,
+        label = "Lemon",
+        swatchPrimary = LemonLight.primary,
+        swatchTertiary = LemonLight.tertiary,
+        light = LemonLight,
+        dark = LemonDark,
+    ),
+    ColorPalette(
+        id = com.cjdesign.lemon.data.ColorPaletteId.OCEAN,
+        label = "Ocean",
+        swatchPrimary = OceanLight.primary,
+        swatchTertiary = OceanLight.tertiary,
+        light = OceanLight,
+        dark = OceanDark,
+    ),
+    ColorPalette(
+        id = com.cjdesign.lemon.data.ColorPaletteId.FOREST,
+        label = "Forest",
+        swatchPrimary = ForestLight.primary,
+        swatchTertiary = ForestLight.tertiary,
+        light = ForestLight,
+        dark = ForestDark,
+    ),
+    ColorPalette(
+        id = com.cjdesign.lemon.data.ColorPaletteId.BERRY,
+        label = "Berry",
+        swatchPrimary = BerryLight.primary,
+        swatchTertiary = BerryLight.tertiary,
+        light = BerryLight,
+        dark = BerryDark,
+    ),
+)
+
+fun paletteFor(id: com.cjdesign.lemon.data.ColorPaletteId): ColorPalette =
+    Palettes.firstOrNull { it.id == id } ?: Palettes.first()

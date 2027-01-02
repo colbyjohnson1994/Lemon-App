@@ -3,17 +3,35 @@ package com.cjdesign.lemon.vm
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cjdesign.lemon.App
+import com.cjdesign.lemon.data.ColorPaletteId
+import com.cjdesign.lemon.data.ThemeMode
 import com.cjdesign.lemon.util.PathUtils
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
  * Settings screen logic: view/validate/save the LEMON instance URL and
- * test connectivity against it.
+ * test connectivity against it, plus appearance (theme mode + color palette).
  */
 class SettingsViewModel : ViewModel() {
+
+    val themeMode: StateFlow<ThemeMode> = App.settings.themeMode
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.SYSTEM)
+
+    val colorPalette: StateFlow<ColorPaletteId> = App.settings.colorPalette
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ColorPaletteId.LEMON)
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { App.settings.setThemeMode(mode) }
+    }
+
+    fun setColorPalette(palette: ColorPaletteId) {
+        viewModelScope.launch { App.settings.setColorPalette(palette) }
+    }
 
     sealed interface ConnectState {
         data object Idle : ConnectState

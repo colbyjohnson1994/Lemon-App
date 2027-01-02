@@ -17,6 +17,9 @@ import kotlinx.coroutines.launch
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/** Brand color palettes the user can pick in Settings (see ui/theme/Color.kt). */
+enum class ColorPaletteId { LEMON, OCEAN, FOREST, BERRY }
+
 private val Context.dataStore by preferencesDataStore(name = "lemon_settings")
 
 /**
@@ -28,6 +31,7 @@ class SettingsRepository(private val context: Context) {
 
     private val themeKey = stringPreferencesKey("theme_mode")
     private val instanceKey = stringPreferencesKey("instance_url")
+    private val paletteKey = stringPreferencesKey("color_palette")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -42,6 +46,11 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    val colorPalette: Flow<ColorPaletteId> = context.dataStore.data.map { prefs ->
+        ColorPaletteId.entries.firstOrNull { it.name.equals(prefs[paletteKey], ignoreCase = true) }
+            ?: ColorPaletteId.LEMON
+    }
+
     init {
         scope.launch {
             context.dataStore.data
@@ -53,6 +62,12 @@ class SettingsRepository(private val context: Context) {
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { prefs ->
             prefs[themeKey] = mode.name.lowercase()
+        }
+    }
+
+    suspend fun setColorPalette(palette: ColorPaletteId) {
+        context.dataStore.edit { prefs ->
+            prefs[paletteKey] = palette.name.lowercase()
         }
     }
 
